@@ -104,6 +104,30 @@ public struct NoiseStream {
         key = next
         return MLXRandom.normal(shape, key: sub)
     }
+
+    /// Advances the stream by `draws` draws without generating noise (same key splits as `normal`).
+    public mutating func skip(draws: Int) {
+        for _ in 0 ..< max(0, draws) {
+            let (next, _) = MLXRandom.split(key: key)
+            key = next
+        }
+    }
+}
+
+/// Noise draws the base sampler makes in its first `steps` steps (video then audio, when the next sigma > 0).
+public func baseNoiseDraws(_ cfg: AVSamplerConfig, steps: Int) -> Int {
+    let (videoSigmas, audioSigmas) = baseSigmas(cfg)
+    var draws = 0
+    for i in 0 ..< min(steps, cfg.steps) {
+        if videoSigmas[i + 1] > 0 { draws += 1 }
+        if audioSigmas[i + 1] > 0 { draws += 1 }
+    }
+    return draws
+}
+
+/// Noise draws the few-step sampler makes in its first `steps` steps (video and audio after every step but the last).
+public func fewstepNoiseDraws(_ cfg: FewStepSamplerConfig, steps: Int) -> Int {
+    2 * max(0, min(steps, cfg.steps - 1))
 }
 
 func filled(_ count: Int, _ value: Float) -> MLXArray {
@@ -112,6 +136,11 @@ func filled(_ count: Int, _ value: Float) -> MLXArray {
 
 /// Called after every step with (step, total).
 public typealias SamplerProgress = (Int, Int) -> Void
+
+/// Called after every step (after `eval`) with (step, total, predicted clean video latents, video, audio).
+/// `video`/`audio` are the sampler state after `step` steps: passing them back with `startStep: step` resumes
+/// bit-identically. Throwing stops sampling (used to pause).
+public typealias SamplerStepHook = (_ step: Int, _ total: Int, _ x0Video: MLXArray, _ video: MLXArray, _ audio: MLXArray) throws -> Void
 
 /// Optional per-call options passed to the model.
 public struct ModelCallOptions {
@@ -124,11 +153,13 @@ public struct ModelCallOptions {
 public func sampleAV(
     model: SanaVideo25Model, video: MLXArray, audio: MLXArray, text: MLXArray, textMask: MLXArray,
     nullText: MLXArray, nullMask: MLXArray, fps: Int, cfg: AVSamplerConfig = .init(), seed: UInt64 = 0,
-    options: ModelCallOptions = .init(), progress: SamplerProgress? = nil
+    options: ModelCallOptions = .init(), progress: SamplerProgress? = nil, startStep: Int = 0,
+    onStep: SamplerStepHook? = nil
 ) throws -> (MLXArray, MLXArray) {
     let batch = audio.dim(0)
     let (videoSigmas, audioSigmas) = baseSigmas(cfg)
     var noise = NoiseStream(seed: seed)
+    noise.skip(draws: baseNoiseDraws(cfg, steps: startStep))
     let nullText = broadcast(nullText, to: text.shape)
     let nullMask = broadcast(nullMask, to: textMask.shape)
     let fpsArray = filled(batch, Float(fps))
@@ -149,7 +180,7 @@ public func sampleAV(
 
     var video = video.asType(.float32)
     var audio = audio.asType(.float32)
-    for i in 0 ..< cfg.steps {
+    for i in max(0, startStep) ..< cfg.steps {
         let sv = videoSigmas[i], sa = audioSigmas[i]
         var wv = Double(sv) > cfg.cfgThreshold ? cfg.videoCFGHighNoise : cfg.videoCFG
         wv = inRange(Double(sv), cfg.videoCFGInterval) ? wv : 1.0
@@ -173,9 +204,11 @@ public func sampleAV(
                 a = au + Float(wa) * (a - au)
             }
         }
+        let x0 = onStep == nil ? nil : video - sv * v
         video = step(video, v, sv, videoSigmas[i + 1])
         audio = step(audio, a, sa, audioSigmas[i + 1])
-        eval(video, audio)
+        if let x0 { eval(video, audio, x0) } else { eval(video, audio) }
+        if let onStep, let x0 { try onStep(i + 1, cfg.steps, x0, video, audio) }
         progress?(i + 1, cfg.steps)
     }
     return (video, audio)
@@ -185,19 +218,20 @@ public func sampleAV(
 public func sampleAVFewStep(
     model: SanaVideo25Model, video: MLXArray, audio: MLXArray, text: MLXArray, textMask: MLXArray, fps: Int,
     cfg: FewStepSamplerConfig = .init(), seed: UInt64 = 0, options: ModelCallOptions = .init(),
-    progress: SamplerProgress? = nil
+    progress: SamplerProgress? = nil, startStep: Int = 0, onStep: SamplerStepHook? = nil
 ) throws -> (MLXArray, MLXArray) {
     let batch = audio.dim(0)
     let tokens = video.dim(2) * video.dim(3) * video.dim(4)
     let (videoSigmas, audioSigmas) = try fewstepSigmas(tokens: tokens, cfg)
     var noise = NoiseStream(seed: seed)
+    noise.skip(draws: fewstepNoiseDraws(cfg, steps: startStep))
     let fpsArray = filled(batch, Float(fps))
     let zero = MLXArray.zeros([batch])
     let encoded = model.encodeText(text, mask: textMask)
     let rope = try model.video.ropeTables((video.dim(2), video.dim(3), video.dim(4)))
     var video = video.asType(.float32)
     var audio = audio.asType(.float32)
-    for i in 0 ..< cfg.steps {
+    for i in max(0, startStep) ..< cfg.steps {
         let sv = videoSigmas[i], sa = audioSigmas[i]
         try Task.checkCancellation()
         let (v, a) = try model(
@@ -206,12 +240,14 @@ public func sampleAVFewStep(
             targetAudioSigma: zero, encodedText: encoded, rope: rope, evalEachLayer: options.evalEachLayer)
         video = video - sv * v
         audio = audio - sa * a
+        let x0 = video
         if i < cfg.steps - 1 {
             let nv = videoSigmas[i + 1], na = audioSigmas[i + 1]
             video = (1 - nv) * video + nv * noise.normal(video.shape)
             audio = (1 - na) * audio + na * noise.normal(audio.shape)
         }
-        eval(video, audio)
+        if onStep != nil { eval(video, audio, x0) } else { eval(video, audio) }
+        try onStep?(i + 1, cfg.steps, x0, video, audio)
         progress?(i + 1, cfg.steps)
     }
     return (video, audio)

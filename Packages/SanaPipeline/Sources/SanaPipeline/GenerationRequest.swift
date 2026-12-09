@@ -54,6 +54,14 @@ public struct GenerationRequest: Codable, Sendable, Equatable {
     public var textCache: Bool = true
     public var textMaxLength: Int = 1024
     public var outputDirectory: URL
+    /// File name stem of the outputs (default `NNNN_seedS`); with several prompts `<stem>_<index>`.
+    public var fileStem: String? = nil
+    /// Write a checkpoint (latents + step) after every denoising step into this directory (one prompt only).
+    public var checkpointDirectory: URL? = nil
+    /// Resume from the checkpoint in this directory (written by an earlier run of the same request).
+    public var resumeFrom: URL? = nil
+    /// Emit a `.preview` event (latents projected to RGB) after every denoising step.
+    public var latentPreview: Bool? = nil
 
     public init(prompts: [String], outputDirectory: URL) {
         self.prompts = prompts
@@ -79,6 +87,10 @@ public struct GenerationRequest: Codable, Sendable, Equatable {
         if width % 32 != 0 || height % 32 != 0 { throw SanaError("Width and height must be multiples of 32.") }
         if duration < 1 || duration > 15 { throw SanaError("Duration must be 1 to 15 seconds.") }
         if (duration * fps) % 8 != 0 { throw SanaError("duration × fps must be a multiple of 8.") }
+        if (checkpointDirectory != nil || resumeFrom != nil) && prompts.count != 1 {
+            throw SanaError("Checkpoints and resume need exactly one prompt.")
+        }
+        if let stem = fileStem, stem.isEmpty || stem.contains("/") { throw SanaError("Invalid file name stem.") }
     }
 }
 
@@ -113,4 +125,14 @@ public enum GenerationEvent: Codable, Sendable, Equatable {
     case warning(String)
     case clipSaved(ClipResult)
     case finished([ClipResult])
+    /// Latents of the current denoising step projected to RGB (when `latentPreview` is set).
+    case preview(LatentPreview)
+    /// A checkpoint was written after a denoising step.
+    case checkpoint(CheckpointInfo)
+    /// The run stopped after a denoising step because a pause was requested; resume with `resumeFrom`.
+    case paused(CheckpointInfo)
+    /// The run resumed from a checkpoint after `step` denoising steps.
+    case resumed(step: Int)
+    /// GPU memory in use (sent by hosts such as the XPC helper; the generator itself does not emit it).
+    case memory(MemorySnapshot)
 }

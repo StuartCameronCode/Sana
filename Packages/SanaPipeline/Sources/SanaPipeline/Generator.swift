@@ -144,6 +144,10 @@ public final class Generator: @unchecked Sendable {
     public let components: Components
     public let hardware: HardwareInfo
     public let textCache: TextFeatureCache?
+    /// Latent-to-RGB map for `.preview` events (PCA when nil).
+    public var previewProjection: PreviewProjection?
+    /// When set, a projection is fitted from the first clip's latents and decoded frames and passed here.
+    public var onPreviewProjectionFitted: ((PreviewProjection) -> Void)?
 
     public init(components: Components, hardware: HardwareInfo = .current, textCache: TextFeatureCache? = TextFeatureCache()) {
         self.components = components
@@ -153,11 +157,11 @@ public final class Generator: @unchecked Sendable {
 
     /// Events of one request. Cancelling the consuming task (or the stream) stops the run between model calls,
     /// chunks and frames; partial files are deleted.
-    public func generate(_ request: GenerationRequest) -> AsyncThrowingStream<GenerationEvent, Error> {
+    public func generate(_ request: GenerationRequest, control: GenerationControl? = nil) -> AsyncThrowingStream<GenerationEvent, Error> {
         AsyncThrowingStream { continuation in
             let task = Task {
                 do {
-                    let clips = try await self.run(request) { continuation.yield($0) }
+                    let clips = try await self.run(request, control: control) { continuation.yield($0) }
                     continuation.yield(.finished(clips))
                     continuation.finish()
                 } catch {
@@ -170,7 +174,18 @@ public final class Generator: @unchecked Sendable {
 
     /// Runs the request to completion, calling `emit` with each event.
     public func run(_ request: GenerationRequest, emit: @escaping @Sendable (GenerationEvent) -> Void) async throws -> [ClipResult] {
+        try await run(request, control: nil, emit: emit)
+    }
+
+    /// Runs the request; `control` can ask for a pause after a denoising step (throws `GenerationPaused` after
+    /// writing a checkpoint to `request.checkpointDirectory`).
+    public func run(
+        _ request: GenerationRequest, control: GenerationControl?, emit: @escaping @Sendable (GenerationEvent) -> Void
+    ) async throws -> [ClipResult] {
         try request.validate()
+        if control != nil && request.checkpointDirectory == nil {
+            throw SanaError("Pausing needs a checkpoint directory.")
+        }
         let guard_ = MemoryGuard(hardware: hardware, tier: request.tier)
         let r = guard_.applyingTierDefaults(request)
         let estimate = Estimator.estimate(r)
@@ -182,6 +197,16 @@ public final class Generator: @unchecked Sendable {
 
         var records: [StageRecord] = []
         let clips = r.prompts.enumerated().map { Clip(index: $0.offset, prompt: $0.element) }
+
+        // Resume: model prompts and latents come from the checkpoint.
+        var resume: (manifest: CheckpointManifest, video: MLXArray, audio: MLXArray)?
+        if let dir = r.resumeFrom {
+            let manifest = try Checkpoint.validated(dir, for: r)
+            let (video, audio) = try Checkpoint.loadLatents(from: dir)
+            resume = (manifest, video, audio)
+            for (clip, prompt) in zip(clips, manifest.modelPrompts) { clip.modelPrompt = prompt }
+            emit(.resumed(step: manifest.step))
+        }
 
         func stage<T>(_ s: Stage, _ body: () async throws -> T) async throws -> T {
             try Task.checkCancellation()
@@ -200,7 +225,9 @@ public final class Generator: @unchecked Sendable {
         }
 
         // 1. Prompts
-        if r.promptMode == .fast {
+        if resume != nil {
+            // already set from the checkpoint
+        } else if r.promptMode == .fast {
             for clip in clips { clip.modelPrompt = AVPrompt.format(clip.prompt) }
         } else {
             try await stage(.rewrite) {
@@ -212,7 +239,11 @@ public final class Generator: @unchecked Sendable {
             }
         }
 
+        var null: (MLXArray, MLXArray)? = nil
+        let denoised = resume.map { $0.manifest.phase == .denoised || $0.manifest.step >= $0.manifest.total } ?? false
+
         // 2. Text features (the empty prompt is the base model's unconditional input)
+        if !denoised {
         let prompts = clips.map(\.modelPrompt) + (r.variant == .base ? [""] : [])
         var found: [String: (MLXArray, MLXArray)] = [:]
         let cache = r.textCache ? textCache : nil
@@ -237,9 +268,14 @@ public final class Generator: @unchecked Sendable {
             (clip.text, clip.mask) = found[clip.modelPrompt]!
             clip.numTokens = tokenCounts[clip.modelPrompt] ?? clip.mask!.asType(.int32).sum().item(Int.self)
         }
-        let null = found[""]
+        null = found[""]
+        }
 
         // 3. Denoising
+        if let resume, denoised {
+            clips[0].video = resume.video
+            clips[0].audio = resume.audio
+        } else {
         try await stage(.transformer) {
             let model = try components.transformer(r) { emit(.warning($0)) }
             if model.fewstep != (r.variant == .fewstep) {
@@ -251,21 +287,28 @@ public final class Generator: @unchecked Sendable {
                 let c = model.config
                 let videoShape = [1, c.vision.inChannels, r.latentFrames, r.height / 32, r.width / 32]
                 let audioShape = [1, Int(Double(r.duration) * c.audio.tokensPerSecond), c.audio.latentChannels]
-                let (video, audio) = initialNoise(videoShape: videoShape, audioShape: audioShape, seed: r.seed)
+                var (video, audio) = initialNoise(videoShape: videoShape, audioShape: audioShape, seed: r.seed)
+                var startStep = 0
+                if let resume {
+                    (video, audio, startStep) = (resume.video, resume.audio, resume.manifest.step)
+                    emit(.progress(.transformer, done: startStep, total: r.numSteps))
+                }
                 let progress: SamplerProgress = { done, total in emit(.progress(.transformer, done: done, total: total)) }
+                let hook = stepHook(r, clips: clips, control: control, emit: emit)
                 if r.variant == .fewstep {
                     (clip.video, clip.audio) = try sampleAVFewStep(
                         model: model, video: video, audio: audio, text: clip.text!, textMask: clip.mask!, fps: r.fps,
                         cfg: FewStepSamplerConfig(steps: r.numSteps), seed: r.seed, options: .init(evalEachLayer: true),
-                        progress: progress)
+                        progress: progress, startStep: startStep, onStep: hook)
                 } else {
                     (clip.video, clip.audio) = try sampleAV(
                         model: model, video: video, audio: audio, text: clip.text!, textMask: clip.mask!, nullText: null!.0,
                         nullMask: null!.1, fps: r.fps, cfg: AVSamplerConfig(steps: r.numSteps), seed: r.seed,
-                        options: .init(evalEachLayer: true), progress: progress)
+                        options: .init(evalEachLayer: true), progress: progress, startStep: startStep, onStep: hook)
                 }
                 eval(clip.video!, clip.audio!)
             }
+        }
         }
 
         // 4. Audio
@@ -286,7 +329,11 @@ public final class Generator: @unchecked Sendable {
         try await stage(.videoVAE) {
             let decoder = try components.videoVAE(r)
             for clip in clips {
-                let base = r.outputDirectory.appendingPathComponent(String(format: "%04d_seed%llu", clip.index, r.seed))
+                let stem = r.fileStem.map { clips.count > 1 ? "\($0)_\(clip.index)" : $0 }
+                    ?? String(format: "%04d_seed%llu", clip.index, r.seed)
+                let base = r.outputDirectory.appendingPathComponent(stem)
+                let collector = (clip.index == 0 && onPreviewProjectionFitted != nil)
+                    ? PreviewFitCollector(latentFrames: clip.video!.dim(2)) : nil
                 let mp4 = base.appendingPathExtension("mp4")
                 let total = r.duration * r.fps  // the decoder returns duration·fps + 1 frames; drop the last one
                 let writer = try MP4Writer(
@@ -298,8 +345,12 @@ public final class Generator: @unchecked Sendable {
                     ) { block in
                         let keep = min(block.dim(0), total - writer.framesWritten)
                         if keep > 0 { try writer.append(frames: block[0 ..< keep]) }
+                        collector?.add(block)
                     }
                     try await writer.finish()
+                    if let collector, let targets = collector.targets, let fitted = onPreviewProjectionFitted {
+                        fitted(LatentPreviewProjector.fit(latents: clip.video!, targets: targets))
+                    }
                 } catch {
                     writer.cancel()
                     throw error
@@ -331,5 +382,32 @@ public final class Generator: @unchecked Sendable {
             emit(.clipSaved(result))
         }
         return results
+    }
+
+    /// Checkpoint, pause and preview after each denoising step (nil when none is requested).
+    func stepHook(
+        _ r: GenerationRequest, clips: [Clip], control: GenerationControl?, emit: @escaping @Sendable (GenerationEvent) -> Void
+    ) -> SamplerStepHook? {
+        let checkpoints = r.checkpointDirectory
+        let preview = r.latentPreview ?? false
+        guard checkpoints != nil || preview || control != nil else { return nil }
+        let fingerprint = Checkpoint.fingerprint(r)
+        let projection = previewProjection
+        return { step, total, x0, video, audio in
+            if preview {
+                emit(.preview(LatentPreviewProjector.preview(x0, step: step, total: total, projection: projection)))
+            }
+            guard let dir = checkpoints else { return }
+            let manifest = CheckpointManifest(
+                step: step, total: total, phase: step >= total ? .denoised : .denoising, prompts: r.prompts,
+                modelPrompts: clips.map(\.modelPrompt), seed: r.seed, fingerprint: fingerprint)
+            try Checkpoint.save(video: video, audio: audio, manifest: manifest, to: dir)
+            let info = Checkpoint.info(manifest, directory: dir)
+            emit(.checkpoint(info))
+            if step < total, control?.pauseRequested == true {
+                emit(.paused(info))
+                throw GenerationPaused(checkpoint: info)
+            }
+        }
     }
 }

@@ -54,3 +54,25 @@ public struct TransformersTokenizerLoader: MLXLMCommon.TokenizerLoader {
         TokenizerBridge(upstream: try await AutoTokenizer.from(modelFolder: directory))
     }
 }
+
+/// Counts prompt tokens like `TextFeatureExtractor.numTokens` with the tokenizer only (no model in memory), for
+/// the app's token meter.
+public struct PromptTokenCounter: Sendable {
+    let tokenizer: any TextTokenizer & Sendable
+    public let prefixLength: Int
+    public let maxLength: Int
+
+    public init(tokenizer: any TextTokenizer & Sendable, maxLength: Int = 1024) throws {
+        self.tokenizer = tokenizer
+        self.maxLength = maxLength
+        prefixLength = try tokenizer.encode(TextFeatureExtractor.templatePrefix).count
+    }
+
+    public static func load(folder: URL, maxLength: Int = 1024) async throws -> PromptTokenCounter {
+        try PromptTokenCounter(tokenizer: try await HFTextTokenizer.load(folder: folder), maxLength: maxLength)
+    }
+
+    public func count(_ prompt: String) throws -> Int {
+        try tokenizer.encode(TextFeatureExtractor.applyTemplate(prompt)).count - prefixLength
+    }
+}
