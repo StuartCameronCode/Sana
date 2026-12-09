@@ -41,6 +41,7 @@ public struct CheckpointInfo: Codable, Sendable, Equatable {
 /// Thrown by the generator when it stopped after a step because a pause was requested.
 public struct GenerationPaused: Error, Sendable, Equatable {
     public var checkpoint: CheckpointInfo
+    public init(checkpoint: CheckpointInfo) { self.checkpoint = checkpoint }
 }
 
 /// `checkpoint.json` next to `checkpoint.safetensors`.
@@ -56,6 +57,19 @@ public struct CheckpointManifest: Codable, Sendable, Equatable {
 
     enum CodingKeys: String, CodingKey {
         case version, step, total, phase, prompts, modelPrompts = "model_prompts", seed, fingerprint
+    }
+
+    public init(
+        step: Int, total: Int, phase: CheckpointInfo.Phase, prompts: [String], modelPrompts: [String], seed: UInt64,
+        fingerprint: String
+    ) {
+        self.step = step
+        self.total = total
+        self.phase = phase
+        self.prompts = prompts
+        self.modelPrompts = modelPrompts
+        self.seed = seed
+        self.fingerprint = fingerprint
     }
 }
 

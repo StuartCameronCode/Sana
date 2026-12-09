@@ -116,6 +116,22 @@ public struct Sidecar: Codable, Sendable {
     public var device: HardwareInfo
     public var note = "Seeds do not reproduce CUDA outputs (MLX random numbers). Outputs are AI-generated."
 
+    public init(
+        prompt: String, modelPrompt: String, textTokens: Int, request: GenerationRequest, model: String, h3Free: Bool,
+        stages: [StageRecord], totalSeconds: Double, versions: [String: String], device: HardwareInfo
+    ) {
+        self.prompt = prompt
+        self.modelPrompt = modelPrompt
+        self.textTokens = textTokens
+        self.request = request
+        self.model = model
+        self.h3Free = h3Free
+        self.stages = stages
+        self.totalSeconds = totalSeconds
+        self.versions = versions
+        self.device = device
+    }
+
     enum CodingKeys: String, CodingKey {
         case prompt, modelPrompt = "model_prompt", textTokens = "text_tokens", request, model, h3Free = "h3_free", stages
         case totalSeconds = "total_seconds", versions, device, note

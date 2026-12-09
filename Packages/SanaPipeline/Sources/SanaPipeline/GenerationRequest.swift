@@ -103,6 +103,11 @@ public struct StageRecord: Codable, Sendable, Equatable {
     public var seconds: Double
     public var peakGB: Double
     enum CodingKeys: String, CodingKey { case name, seconds, peakGB = "peak_gb" }
+    public init(name: String, seconds: Double, peakGB: Double) {
+        self.name = name
+        self.seconds = seconds
+        self.peakGB = peakGB
+    }
 }
 
 public struct ClipResult: Codable, Sendable, Equatable {
@@ -114,6 +119,17 @@ public struct ClipResult: Codable, Sendable, Equatable {
     public var prompt: String
     public var modelPrompt: String
     public var numTokens: Int
+
+    public init(index: Int, video: URL, promptFile: URL, sidecar: URL, latents: URL?, prompt: String, modelPrompt: String, numTokens: Int) {
+        self.index = index
+        self.video = video
+        self.promptFile = promptFile
+        self.sidecar = sidecar
+        self.latents = latents
+        self.prompt = prompt
+        self.modelPrompt = modelPrompt
+        self.numTokens = numTokens
+    }
 }
 
 public enum GenerationEvent: Codable, Sendable, Equatable {
