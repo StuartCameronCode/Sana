@@ -102,17 +102,50 @@ against itself after a 1e-6 relative input perturbation: one call video cosine 0
 that band, so the ≥ 0.9999 target (which assumed bit-identical kernels) is replaced by thresholds just outside the
 measured floor (see `RealWeightSmokeTests.swift`). The VAEs, being float32/feed-forward, match exactly.
 
+### Full-size end-to-end (M4 Pro, 48 GB)
+
+`video25-cli generate --steps 4 --bits 8 --prompt-mode fast --seed 42 --codec h264 --save-latents` with the first
+demo prompt, against the Python CLI with the same flags:
+
+| Stage | Swift | Python |
+| --- | --- | --- |
+| Text encoder | 2.3 s, 8.2 GB | — |
+| Transformer (4 steps, 8-bit) | 362.2 s, 24.6 GB | 374.5 s, 24.6 GB |
+| Audio VAE | 2.3 s, 3.4 GB | 1.5 s, 3.4 GB |
+| Video VAE (chunks 4/2/8) | 41.3 s, 7.2 GB | 41.2 s, 6.7 GB |
+| **Total** | **408 s** | **438 s** (#2) |
+
+Output: H.264 1344×768, 120 frames at 24 fps, 5.0 s of 32 kHz stereo AAC, the disclosure comment, `.txt` and JSON
+sidecar. `Tools/python/compare_latents.py`: video latents cosine 0.9945 (rel RMS 10.5%), audio latents cosine 0.99997
+(0.8%), decoded frames PSNR 31.4 dB between the two MP4s, waveform SNR 32.5 dB. Within the bf16 noise floor above;
+frames 0/60/119 of both runs are visually indistinguishable.
+
+### 32 GB tier and rewrite mode
+
+`generate --tier 32 --steps 4 --prompt-mode rewrite --codec hevc` (4-bit, 21 GB limit, VAE chunks 2/2/8 with
+spatial tiles): rewrite 3.9 s / 3.0 GB, transformer 354.9 s / 16.1 GB, audio VAE 1.4 s, video VAE 125.9 s / 3.1 GB,
+486 s total; a correct 120-frame HEVC clip. Tiles cost ~3× decoder time for less than half the peak memory.
+
 ### Other measurements
 
 | | Swift | Python (#2) |
 | --- | --- | --- |
 | Rewriter (Qwen3-4B 4-bit) | load 0.6 s, rewrite 4.1 s, peak 3.0 GB | ~3 GB |
+| `bench` (8-bit, one pass, 5 s 1344×768) | 89.0 s, peak 23.6 GB | 89–123 s per pass |
 
-## Outstanding
+### Bugs found by the real runs
 
-See the task's report: the full-size CLI run (1344×768, 5 s) and its comparison with Python, the 32 GB-tier run and
-`bench` need the MiniMax H3 / LTX-2 licence acceptance record, which only the user can make
-(`bin/video25-cli models accept`).
+- The MP4 writer stalled with HEVC near the end of a clip: all audio was written but the audio track was not marked
+  finished, so AVAssetWriter's interleaving held back the last video frames. The track is now finished as soon as
+  its last sample is written (and the writer throws after 30 s without progress instead of hanging).
+- `bench` built random text features with the caption width instead of the text-feature width.
+
+## Known gaps
+
+- Swift and Python agree to the bf16 noise floor, not bit for bit (see above).
+- The base (30-step) model is untested at full size: its checkpoint isn't downloaded (H3-free path tested on tiny
+  models only, as in #2).
+- No latent preview or `mx.compile` tuning (Phase 4 / later).
 
 ## Licences
 

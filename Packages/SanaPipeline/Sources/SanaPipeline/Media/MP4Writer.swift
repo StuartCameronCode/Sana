@@ -142,6 +142,16 @@ public final class MP4Writer {
         guard status == noErr, let sample else { throw SanaError("CMSampleBuffer error \(status)") }
         guard input.append(sample) else { throw writer.error ?? SanaError("Appending audio failed.") }
         audioWritten += count
+        if audioWritten >= audioFrames { finishAudio() }
+    }
+
+    /// Marks the audio track finished once all of it is written: otherwise the writer's interleaving holds the
+    /// video back waiting for audio past the clip's end (seen with HEVC, which keeps more frames in flight).
+    var audioFinished = false
+    func finishAudio() {
+        guard !audioFinished, let input = audioInput else { return }
+        input.markAsFinished()
+        audioFinished = true
     }
 
     /// Appends audio up to `frame` samples while the audio input takes data (best effort; never blocks).
@@ -196,7 +206,7 @@ public final class MP4Writer {
                 try waitUntilReady(audio)
                 try appendAudioChunk(limit: audioFrames)
             }
-            audio.markAsFinished()
+            finishAudio()
         }
         await writer.finishWriting()
         if writer.status != .completed {

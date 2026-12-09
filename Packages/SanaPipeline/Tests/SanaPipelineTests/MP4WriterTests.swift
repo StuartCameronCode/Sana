@@ -37,6 +37,22 @@ import Testing
         try? FileManager.default.removeItem(at: url.deletingLastPathComponent())
     }
 
+    /// Real-run shape: 5 s, 120 frames in VAE-sized blocks, all audio written early. With HEVC the writer used to
+    /// stall at frame 114 because the finished audio track was never marked finished.
+    @Test(arguments: [VideoCodec.hevc, .h264]) func fullClipInLargeBlocks(codec: VideoCodec) async throws {
+        let url = tempDir().appendingPathComponent("long.mp4")
+        let wave = MLXArray.zeros([2, 160_000])
+        let writer = try MP4Writer(url: url, width: 256, height: 128, fps: 24, codec: codec, waveform: wave)
+        for (i, n) in [33, 32, 32, 23].enumerated() {
+            try writer.append(frames: MLXArray.full([n, 128, 256, 3], values: MLXArray(Float(i) / 4 - 0.5)))
+        }
+        try await writer.finish()
+        let info = try await inspect(url)
+        #expect(info.frames == 120 && info.audioChannels == 2)
+        #expect(abs(info.seconds - 5) < 0.1)
+        try? FileManager.default.removeItem(at: url.deletingLastPathComponent())
+    }
+
     @Test func videoOnly() async throws {
         let url = tempDir().appendingPathComponent("v.mp4")
         let writer = try MP4Writer(url: url, width: 64, height: 64, fps: 24, codec: .h264, waveform: nil)

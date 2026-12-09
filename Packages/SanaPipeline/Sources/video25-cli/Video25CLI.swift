@@ -324,7 +324,7 @@ struct Bench: ParsableCommand {
         print(String(format: "Loaded %@ in %.1f s (%.1f GB active)", dir.lastPathComponent, Date().timeIntervalSince(t0), Double(Memory.activeMemory) / 1e9))
         let frames = duration * 24 / 8 + 1
         let (video, audio) = initialNoise(videoShape: [1, 128, frames, height / 32, width / 32], audioShape: [1, duration * 40, 64], seed: 0)
-        let text = MLXRandom.normal([1, 300, model.config.vision.captionChannels], key: MLXRandom.key(1)).asType(.bfloat16)
+        let text = MLXRandom.normal([1, 300, model.config.vision.textChannels], key: MLXRandom.key(1)).asType(.bfloat16)
         let mask = MLXArray.ones([1, 300]).asType(.bool)
         let encoded = model.encodeText(text, mask: mask)
         let rope = try model.video.ropeTables((frames, height / 32, width / 32))
