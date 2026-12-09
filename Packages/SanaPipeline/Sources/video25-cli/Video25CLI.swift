@@ -315,6 +315,7 @@ struct Bench: ParsableCommand {
     @Option var sdpa = "chunked"
     func run() throws {
         let store = models.store
+        do { try store.requireLicence(.ditFewstep) } catch let e as SanaError { eprint("Error: \(e.message)"); throw ExitCode.failure }
         let dir = store.ditDirectory(.fewstep, bits: bits)
         var t0 = Date()
         let model = try DiTWeights.loadMLX(dir)

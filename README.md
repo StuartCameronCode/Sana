@@ -3,10 +3,17 @@
 Internal experiment: a native macOS app that runs SANA-Video 2.5 (text → 1344×768 video with synchronized
 stereo audio) on Apple silicon with [MLX Swift](https://github.com/ml-explore/mlx-swift).
 
-Status: empty. The work is planned in Agent Bob task #1 of the Sana project
-("SANA-Video 2.5 on macOS/MLX: feasibility, app design, and MLX transformer spike").
+Status: Phase 3 (Swift core packages and `video25-cli`), see [Docs/phase3.md](Docs/phase3.md). Planned in
+Agent Bob task #1 of the Sana project ("SANA-Video 2.5 on macOS/MLX: feasibility, app design, and MLX transformer
+spike").
 
-Planned layout (Phase 3 onwards):
+```sh
+scripts/test.sh          # tests on tiny fixtures (xcodebuild; SwiftPM can't build MLX's Metal shaders)
+scripts/build-cli.sh     # bin/video25-cli
+bin/video25-cli --help
+```
+
+Layout:
 
 - `Packages/SanaVideoMLX` — MLX Swift port of the SANA-Video 2.5 transformer, samplers, audio and video
   decoders and weight loading, ported from the parity-tested Python reference (`sana_mlx/` in the Sana repo).
