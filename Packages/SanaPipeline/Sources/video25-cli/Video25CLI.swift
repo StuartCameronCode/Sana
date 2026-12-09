@@ -11,7 +11,7 @@ struct Video25CLI: AsyncParsableCommand {
     static let configuration = CommandConfiguration(
         commandName: "video25-cli", abstract: "SANA-Video 2.5 text to video with audio, on MLX Swift.",
         version: SanaPipeline.version,
-        subcommands: [Generate.self, Models.self, Info.self, EstimateCommand.self, Bench.self])
+        subcommands: [Generate.self, Rewrite.self, Models.self, Info.self, EstimateCommand.self, Bench.self])
 }
 
 func eprint(_ s: String) { FileHandle.standardError.write(Data((s + "\n").utf8)) }
@@ -337,5 +337,22 @@ struct Bench: ParsableCommand {
             eval(v, a)
             print(String(format: "pass %d: %.1f s, peak %.2f GB", i + 1, Date().timeIntervalSince(t0), Double(Memory.peakMemory) / 1e9))
         }
+    }
+}
+
+struct Rewrite: AsyncParsableCommand {
+    static let configuration = CommandConfiguration(abstract: "Rewrite a plain prompt into the structured audio-video prompt.")
+    @OptionGroup var models: ModelOptions
+    @Option var prompt: String
+    @Option var rewriter = "small"
+    @Option var duration = 5.0
+    func run() async throws {
+        guard let folder = models.store.rewriterFolder(rewriter) else { throw ValidationError("Rewriter \(rewriter) not found.") }
+        let t0 = Date()
+        let r = try await PromptRewriter.load(folder: folder)
+        let t1 = Date()
+        let out = try await r.rewrite(prompt, duration: duration)
+        eprint(String(format: "load %.1f s, rewrite %.1f s, peak %.2f GB", t1.timeIntervalSince(t0), Date().timeIntervalSince(t1), Double(Memory.peakMemory) / 1e9))
+        print(out)
     }
 }
