@@ -78,6 +78,12 @@ import Testing
         bad = r
         bad.bits = 6
         #expect(throws: SanaError.self) { try bad.validate() }
+        bad = r
+        bad.fps = 0
+        #expect(throws: SanaError.self) { try bad.validate() }
+        bad = r
+        bad.height = 0
+        #expect(throws: SanaError.self) { try bad.validate() }
     }
 
     @Test func requestAndEventsAreCodable() throws {

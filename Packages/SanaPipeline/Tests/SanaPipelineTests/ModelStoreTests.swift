@@ -82,6 +82,17 @@ func sha(_ d: Data) -> String { SHA256.hash(data: d).map { String(format: "%02x"
         #expect(!FileManager.default.fileExists(atPath: dest.appendingPathExtension("part").path))
     }
 
+    @Test func completePartFileIsNotDownloadedAgain() async throws {
+        StubProtocol.reset()
+        StubProtocol.files["/r/resolve/main/f.bin"] = payload
+        let dest = tempDir().appendingPathComponent("f.bin")
+        try payload.write(to: dest.appendingPathExtension("part"))  // finished, but not yet verified and renamed
+        let d = stubDownloader()
+        try await d.download(d.resolveURL(repo: "r", revision: "main", path: "f.bin"), to: dest, expectedSize: Int64(payload.count), sha256: sha(payload))
+        #expect(try Data(contentsOf: dest) == payload)
+        #expect(StubProtocol.requests.isEmpty)
+    }
+
     @Test func restartsWhenServerIgnoresRangeOrETagChanged() async throws {
         StubProtocol.reset()
         StubProtocol.files["/r/resolve/main/f.bin"] = payload

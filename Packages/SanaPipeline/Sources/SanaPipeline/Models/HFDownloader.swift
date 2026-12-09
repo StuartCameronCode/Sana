@@ -55,7 +55,8 @@ public final class HFDownloader: NSObject, URLSessionDataDelegate, @unchecked Se
     public static func defaultToken() -> String? {
         if let t = ProcessInfo.processInfo.environment["HF_TOKEN"], !t.isEmpty { return t }
         let url = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".cache/huggingface/token")
-        return (try? String(contentsOf: url, encoding: .utf8))?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let token = (try? String(contentsOf: url, encoding: .utf8))?.trimmingCharacters(in: .whitespacesAndNewlines)
+        return token?.isEmpty == false ? token : nil
     }
 
     func authorize(_ request: inout URLRequest) {
@@ -103,7 +104,10 @@ public final class HFDownloader: NSObject, URLSessionDataDelegate, @unchecked Se
         let savedETag = try? String(contentsOf: etagURL, encoding: .utf8)
         if let expectedSize, have > expectedSize { have = 0; try Data().write(to: part) }
 
-        for attempt in 0 ..< 2 {
+        // A .part file that is already complete (e.g. interrupted before the checksum or rename) needs no request:
+        // asking for `bytes=<size>-` would get 416 and restart the whole download.
+        let complete = expectedSize.map { have == $0 && have > 0 } ?? false
+        for attempt in 0 ..< (complete ? 0 : 2) {
             var request = URLRequest(url: url)
             authorize(&request)
             if have > 0 {

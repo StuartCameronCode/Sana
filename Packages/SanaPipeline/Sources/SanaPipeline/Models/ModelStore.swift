@@ -377,7 +377,6 @@ public final class ModelStore: @unchecked Sendable {
         _ component: ModelComponent, bits: Int = 8, groupSize: Int = 64, log: @escaping (String) -> Void = { print($0) }
     ) throws {
         try requireLicence(component)
-        let fm = FileManager.default
         switch component {
         case .ditFewstep, .ditBase:
             let variant: ModelVariant = component == .ditFewstep ? .fewstep : .base
@@ -401,7 +400,6 @@ public final class ModelStore: @unchecked Sendable {
         case .textEncoder, .rewriter:
             log("\(component.rawValue) is used as downloaded; nothing to convert.")
         }
-        _ = fm
     }
 
     public func writeManifest(_ component: ModelComponent, directory: URL, source: URL, bits: Int? = nil, groupSize: Int? = nil) throws {

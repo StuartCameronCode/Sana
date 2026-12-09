@@ -74,6 +74,8 @@ public struct GenerationRequest: Codable, Sendable, Equatable {
         }
         if ![16, 8, 4].contains(bits) { throw SanaError("--bits must be 16, 8 or 4.") }
         if variant == .fewstep && ![4, 8].contains(numSteps) { throw SanaError("The few-step model supports 4 or 8 steps.") }
+        if fps < 1 { throw SanaError("fps must be at least 1.") }
+        if width < 32 || height < 32 { throw SanaError("Width and height must be at least 32.") }
         if width % 32 != 0 || height % 32 != 0 { throw SanaError("Width and height must be multiples of 32.") }
         if duration < 1 || duration > 15 { throw SanaError("Duration must be 1 to 15 seconds.") }
         if (duration * fps) % 8 != 0 { throw SanaError("duration × fps must be a multiple of 8.") }
