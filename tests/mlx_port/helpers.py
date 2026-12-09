@@ -20,3 +20,16 @@ def assert_close(out, ref, rel=1e-4):
     error = float(mx.abs(out.astype(mx.float32) - ref.astype(mx.float32)).max())
     scale = max(float(mx.abs(ref).max()), 1e-6)
     assert error / scale < rel, f"relative error {error / scale:.2e} >= {rel:.0e} (abs {error:.3e}, scale {scale:.3e})"
+
+
+PHASE2_FIXTURE = Path(__file__).parent / "fixtures" / "phase2_tiny.safetensors"
+
+
+def load_phase2():
+    """(tensors, metadata) of the Phase 2 tiny fixture (text model, audio and video VAE decoders)."""
+    import json
+
+    import mlx.core as mx
+
+    tensors, metadata = mx.load(str(PHASE2_FIXTURE), return_metadata=True)
+    return tensors, {k: json.loads(v) for k, v in metadata.items()}
