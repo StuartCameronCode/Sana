@@ -15,7 +15,7 @@ for pkg in "${PACKAGES[@]}"; do
   mkdir -p "$ROOT/.build"
   echo "== $pkg ($CONFIG) → $log"
   (cd "$ROOT/Packages/$pkg" && xcodebuild test -scheme "$scheme" -destination 'platform=macOS' \
-      -configuration "$CONFIG" -derivedDataPath "$ROOT/.build/dd" -skipPackagePluginValidation "$@" >"$log" 2>&1)
+      -configuration "$CONFIG" -derivedDataPath "$ROOT/.build/dd" -skipPackagePluginValidation -skipMacroValidation -parallel-testing-enabled NO "$@" >"$log" 2>&1)
   rc=$?
   grep -E "^(✔|✘) |error: |recorded an issue|Test run with|\\*\\* TEST" "$log" | grep -v "^✔ Test .* passed after" | head -200
   echo "   $(grep -E "Test run with|tests? failed" "$log" | tail -1) (exit $rc)"
