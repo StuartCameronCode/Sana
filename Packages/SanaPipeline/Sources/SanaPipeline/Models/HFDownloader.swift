@@ -12,11 +12,15 @@ public struct HFFileInfo: Codable, Sendable, Equatable {
     public var size: Int64
     /// sha256 of an LFS file (nil for small git files).
     public var sha256: String?
+    public init(path: String, size: Int64, sha256: String?) {
+        self.path = path
+        self.size = size
+        self.sha256 = sha256
+    }
 }
 
 public final class HFDownloader: NSObject, URLSessionDataDelegate, @unchecked Sendable {
     public static let endpoint = URL(string: "https://huggingface.co")!
-    let session: URLSession!
     let endpoint: URL
     let token: String?
     private let lock = NSLock()
@@ -41,7 +45,6 @@ public final class HFDownloader: NSObject, URLSessionDataDelegate, @unchecked Se
         self.token = token
         let queue = OperationQueue()
         queue.maxConcurrentOperationCount = 1
-        session = nil
         super.init()
         sessionRef = URLSession(configuration: configuration, delegate: self, delegateQueue: queue)
     }
