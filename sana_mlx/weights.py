@@ -20,15 +20,16 @@ MLX parameter names equal the PyTorch ones except ``video.x_embedder.proj.weight
 (1, 1, 1) kernel in PyTorch and a Linear here.
 """
 
+import dataclasses
 import json
 import os
 import re
 from pathlib import Path
-from typing import Dict, Iterable, Optional
+from typing import Dict, Optional
 
 import mlx.core as mx
 import mlx.nn as nn
-from mlx.utils import tree_flatten, tree_unflatten
+from mlx.utils import tree_flatten
 
 from sana_mlx.video25 import SanaVideo25Config, SanaVideo25Model
 
@@ -152,6 +153,7 @@ def save_mlx(
 
 def load_mlx(model_dir: str, dtype=None) -> SanaVideo25Model:
     """Load a directory written by ``save_mlx`` / ``tools/mlx/convert_sana_video25.py``."""
+    model_dir = os.path.expanduser(model_dir)
     meta = json.loads((Path(model_dir) / CONFIG_FILE).read_text())
     config = SanaVideo25Config.from_dict(meta["config"])
     quant = meta.get("quantization") or {}
@@ -203,8 +205,7 @@ def convert_checkpoint(
     weights when ``bits`` is 16, is stored in ``dtype``.
     """
     state = convert_state(load_torch_state(checkpoint))  # lazy: a tensor is read from disk when evaluated
-    config = config or SanaVideo25Config()
-    config.fewstep = any(FEWSTEP_KEYS.match(k) for k in state)
+    config = dataclasses.replace(config or SanaVideo25Config(), fewstep=any(FEWSTEP_KEYS.match(k) for k in state))
     model = SanaVideo25Model(config)  # lazy parameters: used for names and shapes only
     check_keys(model, state)
     predicate = quantize_predicate(group_size)
@@ -264,25 +265,17 @@ def convert_checkpoint(
 def load_torch_checkpoint(path: str, config: Optional[SanaVideo25Config] = None, dtype=mx.bfloat16) -> SanaVideo25Model:
     """Build the model for a PyTorch checkpoint (few-step detected from its keys) and load it strictly."""
     state = convert_state(load_torch_state(path), dtype)
-    config = config or SanaVideo25Config()
-    config.fewstep = any(FEWSTEP_KEYS.match(k) for k in state)
+    config = dataclasses.replace(config or SanaVideo25Config(), fewstep=any(FEWSTEP_KEYS.match(k) for k in state))
     model = SanaVideo25Model(config)
     check_keys(model, state)
     model.load_weights(list(state.items()), strict=True)
     return model
 
 
-def iter_block_state(state: Dict[str, mx.array], prefix: str) -> Iterable:
-    return ((k[len(prefix) :], v) for k, v in state.items() if k.startswith(prefix))
-
-
-def file_size_gb(path: str) -> float:
-    return os.path.getsize(path) / 1e9
-
-
 __all__ = [
     "build_model",
     "check_keys",
+    "convert_checkpoint",
     "convert_state",
     "load_mlx",
     "load_torch_checkpoint",
@@ -291,5 +284,4 @@ __all__ = [
     "quantize_predicate",
     "remap_key",
     "save_mlx",
-    "tree_unflatten",
 ]

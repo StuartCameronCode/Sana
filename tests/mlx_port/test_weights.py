@@ -56,6 +56,13 @@ def test_save_and_load_round_trip(tmp_path, tiny_models, inputs, bits):
         assert_close(a, b, 1e-6)
 
 
+def test_load_mlx_expands_home(tmp_path, monkeypatch, tiny_models):
+    model = tiny_models["base"]
+    weights.save_mlx(model, str(tmp_path / "converted"), model.config, None)
+    monkeypatch.setenv("HOME", str(tmp_path))
+    assert not weights.load_mlx("~/converted").fewstep
+
+
 def test_quantization_error_is_small(tiny_models, module_io):
     """Per-layer error of a quantized SwiGLU on the fixture activations (the full tiny model with random weights
     amplifies errors too much to be a useful bound; real-weight figures are in docs/sana_video25_mlx.md)."""

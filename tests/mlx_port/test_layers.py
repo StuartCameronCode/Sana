@@ -42,13 +42,14 @@ def test_chunked_sdpa_matches_fused():
     rng = np.random.default_rng(1)
     q, k, v = (mx.array(rng.standard_normal((1, 2, 100, 256)).astype(np.float32)) for _ in range(3))
     mask = mx.array((rng.random((1, 1, 1, 100)) > 0.2) * 0.0 - (rng.random((1, 1, 1, 100)) <= 0.2) * 1e4, mx.float32)
+    previous = layers.get_sdpa_mode()
     try:
         layers.set_sdpa_mode("fused")
         fused = layers.sdpa(q, k, v, mask)
         layers.set_sdpa_mode("chunked", chunk=32)
         chunked = layers.sdpa(q, k, v, mask)
     finally:
-        layers.set_sdpa_mode("fused")
+        layers.set_sdpa_mode(**previous)
     assert_close(chunked, fused, 1e-5)
 
 

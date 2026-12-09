@@ -29,13 +29,15 @@ import numpy as np
 
 # ----------------------------------------------------------------------------- attention backend
 
-_SDPA = {"mode": "fused", "chunk": 2048}
+# Chunked by default: at head dim 256 (the anchor layers) MLX 0.32 materialises the full score matrix, so the
+# fused call costs several GB more at full resolution for the same speed (docs/sana_video25_mlx.md).
+_SDPA = {"mode": "chunked", "chunk": 2048}
 
 
-def set_sdpa_mode(mode: str = "fused", chunk: int = 2048) -> None:
+def set_sdpa_mode(mode: str = "chunked", chunk: int = 2048) -> None:
     """``fused``: one ``mx.fast.scaled_dot_product_attention`` call. ``chunked``: split the queries into chunks
     of ``chunk`` tokens, which bounds memory if the fused kernel is unavailable for a head size and MLX falls
-    back to materialising the attention scores."""
+    back to materialising the attention scores. Sequences of at most ``chunk`` queries always use one call."""
     if mode not in ("fused", "chunked"):
         raise ValueError(f"Unknown SDPA mode {mode!r}.")
     _SDPA.update(mode=mode, chunk=int(chunk))

@@ -100,7 +100,7 @@ def main():
     parser.add_argument("--height", type=int, default=768)
     parser.add_argument("--width", type=int, default=1344)
     parser.add_argument("--text_tokens", type=int, default=512)
-    parser.add_argument("--sdpa", choices=["fused", "chunked"], default="fused")
+    parser.add_argument("--sdpa", choices=["fused", "chunked"], default="chunked")
     parser.add_argument("--sdpa_chunk", type=int, default=2048)
     parser.add_argument("--compile", action="store_true", help="Fuse RoPE / modulation with mx.compile.")
     parser.add_argument("--no_layer_eval", action="store_true", help="Build one lazy graph for the whole pass.")
