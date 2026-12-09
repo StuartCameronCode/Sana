@@ -13,3 +13,4 @@ xcuserdata/
 !Packages/SanaVideoMLX/Tests/SanaVideoMLXTests/Fixtures/*.safetensors
 Package.resolved.orig
 __pycache__/
+/bin/
