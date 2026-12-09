@@ -9,3 +9,7 @@ xcuserdata/
 *.gguf
 /Models/
 /output/
+# Test fixtures (tiny random weights, no model licences) are the only committed safetensors.
+!Packages/SanaVideoMLX/Tests/SanaVideoMLXTests/Fixtures/*.safetensors
+Package.resolved.orig
+__pycache__/

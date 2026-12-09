@@ -1,0 +1,21 @@
+video25-mac
+Internal experiment. Not affiliated with or endorsed by NVIDIA, MiniMax, Lightricks or Alibaba (Qwen).
+
+Packages/SanaVideoMLX is a Swift port of the MLX reference implementation of SANA-Video 2.5
+(sana_mlx/ in the Sana repository, https://github.com/NVlabs/Sana):
+  Copyright 2026 NVIDIA CORPORATION & AFFILIATES
+  Licensed under the Apache License, Version 2.0 (http://www.apache.org/licenses/LICENSE-2.0).
+The port keeps that licence; files derived from it carry the NVIDIA copyright line.
+
+Packages/SanaVideoMLX/Sources/SanaVideoMLX/Text/Qwen3TextModel.swift adapts Qwen3.swift from
+mlx-swift-lm (https://github.com/ml-explore/mlx-swift-lm), Copyright © 2024-2026 Apple Inc., MIT licence.
+
+Dependencies: mlx-swift (MIT), mlx-swift-lm (MIT), swift-transformers (Apache-2.0),
+swift-argument-parser (Apache-2.0).
+
+Model weights are never committed or bundled. They are downloaded on the user's Mac and keep their own licences:
+- SANA-Video 2.5 few-step transformer and the MiniMax-H3 audio VAE: MiniMax H3 Community Licence
+  (no use or display of outputs in or into the US, EU, UK or South Korea; outputs must not train other models).
+- LTX-2.3 video VAE: LTX-2 Community Licence (non-commercial research use at this scale).
+- SANA-Video 2.5 base transformer and text encoder (Qwen3-VL-4B language model): Apache-2.0.
+- Qwen3-4B-Instruct-2507 (prompt rewriter, MLX 4-bit build): Apache-2.0.
