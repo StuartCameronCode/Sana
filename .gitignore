@@ -1,0 +1,11 @@
+.DS_Store
+/.build/
+/Packages/*/.build/
+.swiftpm/
+DerivedData/
+xcuserdata/
+*.xcuserstate
+*.safetensors
+*.gguf
+/Models/
+/output/
