@@ -83,10 +83,8 @@ def parse_args(argv=None):
     return args
 
 
-def main(argv=None):
-    args = parse_args(argv)
-    prompts = [args.prompt] if args.prompt else [line.strip() for line in open(args.txt_file) if line.strip()]
-    cfg = GenerationConfig(
+def make_config(args) -> GenerationConfig:
+    return GenerationConfig(
         fewstep=args.fewstep,
         steps=args.steps,
         bits=args.bits,
@@ -111,6 +109,15 @@ def main(argv=None):
         memory_limit_gb=args.memory_limit_gb,
         save_latents=args.save_latents,
     )
+
+
+def main(argv=None):
+    args = parse_args(argv)
+    prompts = [args.prompt] if args.prompt else [line.strip() for line in open(args.txt_file) if line.strip()]
+    try:
+        cfg = make_config(args)
+    except ValueError as error:
+        sys.exit(f"error: {error}")
     guess = estimate(cfg)
     print(
         f"{len(prompts)} clip(s), {cfg.variant} {cfg.num_steps} steps, {cfg.bits}-bit, {cfg.width}x{cfg.height}, "

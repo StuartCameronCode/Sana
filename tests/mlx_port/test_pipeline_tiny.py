@@ -13,7 +13,7 @@ import numpy as np
 import pytest
 from mlx_port.helpers import load_phase2, prefixed
 
-from sana_mlx.pipeline import GenerationConfig, Video25Pipeline
+from sana_mlx.pipeline import Clip, GenerationConfig, Video25Pipeline
 
 REPO = Path(__file__).resolve().parents[2]
 
@@ -86,6 +86,42 @@ def test_h3_free_never_loads_the_audio_vae(tmp_path, components):
         assert not container.streams.audio
     with pytest.raises(ValueError):
         tiny_config(fewstep=True, no_audio=True)
+
+
+def test_transformer_must_match_fewstep_flag(tmp_path, components):
+    _, factories = components
+    wrong = {
+        **factories,
+        "transformer": lambda cfg: factories["transformer"](GenerationConfig(fewstep=not cfg.fewstep)),
+    }
+    pipeline = Video25Pipeline(tiny_config(fewstep=True, steps=4), components=wrong, log=lambda *a: None)
+    with pytest.raises(ValueError, match="base model"):
+        pipeline(["A cat."], str(tmp_path))
+
+
+def test_text_cache_is_keyed_by_max_length(tmp_path, components, monkeypatch):
+    from sana_mlx import text_encoder
+
+    _, factories = components
+    monkeypatch.setattr(text_encoder.FeatureCache, "__init__", lambda self, root=None: setattr(self, "root", tmp_path))
+    lengths = []
+    for max_length in (48, 40):
+        encoder_factory = factories["text_encoder"]
+
+        def factory(cfg, encoder_factory=encoder_factory, max_length=max_length):
+            encoder = encoder_factory(cfg)
+            encoder.max_length = max_length
+            return encoder
+
+        pipeline = Video25Pipeline(
+            tiny_config(text_cache=True, text_max_length=max_length),
+            components={**factories, "text_encoder": factory},
+            log=lambda *a: None,
+        )
+        clips = [Clip("A cat.", model_prompt="A cat.")]
+        pipeline.encode_text(clips)
+        lengths.append(clips[0].text.shape[1])
+    assert lengths == [48, 40]
 
 
 def test_sana_mlx_and_cli_do_not_import_torch():

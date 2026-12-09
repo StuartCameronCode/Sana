@@ -179,8 +179,9 @@ class Video25Pipeline:
         from sana_mlx.text_encoder import FeatureCache
 
         cfg, cache = self.cfg, FeatureCache() if self.cfg.text_cache else None
+        key = f"{cfg.text_encoder}|max_length={cfg.text_max_length}"  # cached features are padded to max_length
         prompts = [c.model_prompt for c in clips] + ([""] if not cfg.fewstep else [])
-        found = {p: cache.get(cfg.text_encoder, p) for p in prompts} if cache else {}
+        found = {p: cache.get(key, p) for p in prompts} if cache else {}
         with self.stage("text_encoder"):
             encoder = None
             for prompt in prompts:
@@ -188,7 +189,7 @@ class Video25Pipeline:
                     encoder = encoder or self.components["text_encoder"](cfg)
                     found[prompt] = encoder(prompt)
                     if cache:
-                        cache.put(cfg.text_encoder, prompt, *found[prompt])
+                        cache.put(key, prompt, *found[prompt])
                 if encoder is not None:
                     for clip in clips:
                         if clip.model_prompt == prompt:
@@ -238,6 +239,9 @@ class Video25Pipeline:
         cfg = self.cfg
         with self.stage("transformer"):
             model = self.components["transformer"](cfg)
+            if getattr(model, "fewstep", cfg.fewstep) != cfg.fewstep:
+                kind = "few-step" if model.fewstep else "base"
+                raise ValueError(f"The loaded transformer is the {kind} model; check --fewstep and --model_dir.")
             mx.eval(model.parameters())
             for index, clip in enumerate(clips):
 
