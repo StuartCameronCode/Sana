@@ -117,3 +117,14 @@ import Testing
         }
     }
 }
+
+@Suite(.serialized) struct PythonMLXParityTests {
+    /// Same ops as the Python MLX port: the forward should agree to float32 rounding.
+    @Test(arguments: ["base", "fewstep"]) func forwardMatchesPythonMLX(variant: String) throws {
+        let (v, a) = try runTiny(TinyModels.models[variant]!)
+        let e = relativeError(v, Fixtures.extra.0["forward.\(variant).video"]!)
+        let ea = relativeError(a, Fixtures.extra.0["forward.\(variant).audio"]!)
+        print("forward \(variant) vs Python MLX: video \(e), audio \(ea)")
+        #expect(e < 1e-5 && ea < 1e-5)
+    }
+}
