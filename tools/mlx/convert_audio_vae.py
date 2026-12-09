@@ -21,18 +21,21 @@ from sana_mlx.audio_vae import DEFAULT_DIR, DEFAULT_SOURCE, convert_state, save 
 
 
 def convert(source: str = DEFAULT_SOURCE, out: str = DEFAULT_DIR) -> str:
-    from huggingface_hub import snapshot_download
     import mlx.core as mx
     import numpy as np
+    from huggingface_hub import snapshot_download
 
-    root = Path(source) if Path(source).is_dir() else Path(
-        snapshot_download(source, allow_patterns=["audio_vae/*", "LICENSE*", "NOTICE*"])
+    root = (
+        Path(source)
+        if Path(source).is_dir()
+        else Path(snapshot_download(source, allow_patterns=["audio_vae/*", "LICENSE*", "NOTICE*"]))
     )
     folder = root / "audio_vae" if (root / "audio_vae").is_dir() else root
     config = json.loads((folder / "config.json").read_text())
     config = {k: v for k, v in config.items() if not k.startswith("_")}
     state = {
-        k: np.array(v.astype(mx.float32)) for k, v in mx.load(str(folder / "diffusion_pytorch_model.safetensors")).items()
+        k: np.array(v.astype(mx.float32))
+        for k, v in mx.load(str(folder / "diffusion_pytorch_model.safetensors")).items()
     }
     save(convert_state(state, config), config, out)
     out_dir = Path(out).expanduser()

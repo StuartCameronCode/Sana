@@ -93,8 +93,10 @@ def sweep(args):
     reference = None
     if not args.no_untiled:
         reference = run("untiled", lambda: np.array(model.decode(latents))[0])
-    settings = [tuple(int(v) for v in s.split(",")) for s in args.settings] if args.settings else list(
-        itertools.product((2, 4), (1, 2), (0, 8))
+    settings = (
+        [tuple(int(v) for v in s.split(",")) for s in args.settings]
+        if args.settings
+        else list(itertools.product((2, 4), (1, 2), (0, 8)))
     )
     for chunk, context, blend in settings:
         frames = run(

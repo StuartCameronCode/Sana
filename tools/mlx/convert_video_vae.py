@@ -27,14 +27,15 @@ NOTICE = (
 
 def convert(source: str = DEFAULT_SOURCE, out: str = DEFAULT_DIR, dtype: str = "bfloat16") -> str:
     import mlx.core as mx
-    from huggingface_hub import snapshot_download
     import numpy as np
+    from huggingface_hub import snapshot_download
 
     root = Path(source) if Path(source).is_dir() else Path(snapshot_download(source, allow_patterns=["vae/*"]))
     folder = root / "vae" if (root / "vae").is_dir() else root
     config = {k: v for k, v in json.loads((folder / "config.json").read_text()).items() if not k.startswith("_")}
     state = {
-        k: np.array(v.astype(mx.float32)) for k, v in mx.load(str(folder / "diffusion_pytorch_model.safetensors")).items()
+        k: np.array(v.astype(mx.float32))
+        for k, v in mx.load(str(folder / "diffusion_pytorch_model.safetensors")).items()
     }
     save(convert_state(state), config, out, dtype=getattr(mx, dtype))
     out_dir = Path(out).expanduser()

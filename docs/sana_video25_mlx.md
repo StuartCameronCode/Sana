@@ -1,10 +1,10 @@
 # SANA-Video 2.5 on Apple silicon (MLX)
 
-`sana_mlx/` is an [MLX](https://github.com/ml-explore/mlx) port of the SANA-Video 2.5 joint video–audio transformer
-and its samplers, for Macs with Apple silicon. It is the first phase of a native macOS port: it proves that the
-16.92B-parameter transformer runs on a Mac, measures how fast, and serves as the parity-tested reference for a Swift
-implementation. The text encoder (Qwen3-VL-4B) and the two VAE decoders are not ported yet, so this phase does not
-produce MP4 files.
+`sana_mlx/` is an [MLX](https://github.com/ml-explore/mlx) port of SANA-Video 2.5 for Macs with Apple silicon: the
+joint video–audio transformer and its samplers (phase 1), plus the Qwen3-VL text encoder, the prompt rewriter, the
+MiniMax-H3 audio decoder, the LTX-2.3 video decoder and an end-to-end command-line tool (phase 2). It turns a prompt
+into an MP4 (1344×768, 24 fps H.264 with 32 kHz stereo AAC) without PyTorch, and serves as the parity-tested
+reference for a native Swift implementation.
 
 > **Status:** experimental, internal. Tested on an M4 Pro (48 GB) MacBook Pro with MLX 0.32.5.
 
@@ -17,6 +17,11 @@ produce MP4 files.
 | Base sampler (30 steps, CFG with rescale) and few-step sampler (8 or 4 steps) | `diffusion/scheduler/sana_video25_sampler.py` | `sana_mlx/sampler.py` |
 | Shared layers (norms, RoPE, SDPA backends, embedders) | `diffusion/model/nets/sana_blocks.py`, `norms.py` | `sana_mlx/layers.py` |
 | Checkpoint loading, quantization, MLX weight files | — | `sana_mlx/weights.py` |
+| Text encoder: Qwen3-VL-4B language model, hidden states 6/12/18/24/30/36 | `diffusion/model/qwen/qwen3_vl_text.py` | `sana_mlx/text_encoder.py` (on `mlx-lm`'s `qwen3`) |
+| Prompt formatting and rewriter (Qwen3-4B-Instruct-2507, 4-bit) | `diffusion/utils/av_prompt.py` | `sana_mlx/prompt.py` (on `mlx-lm`) |
+| Audio VAE decoder (MiniMax-H3: BigVGAN with alias-free SnakeBeta) | `diffusion/model/audio_vae/` | `sana_mlx/audio_vae.py` |
+| Video VAE decoder (LTX-2.3 Diffusers VAE) with chunked decoding | Diffusers `AutoencoderKLLTX2Video` | `sana_mlx/video_vae.py` |
+| MP4 writing, staged pipeline, CLI | `inference_video_scripts/inference_sana_video25.py` | `sana_mlx/media.py`, `sana_mlx/pipeline.py`, `inference_video_scripts/inference_sana_video25_mlx.py` |
 
 `sana_mlx` does not import PyTorch. The PyTorch model is used only to create test fixtures and reference outputs.
 
@@ -28,6 +33,13 @@ Differences from the PyTorch code:
   at every sampling step.
 - `layers.set_sdpa_mode("chunked")` splits the softmax attention over query chunks. At head dim 256 the fused path in
   MLX 0.32 materialises the full score matrix; chunking bounds that memory (see below).
+- The text encoder encodes one prompt at a time without left padding (positions start at 0). Qwen's RoPE depends only
+  on relative positions and padding is masked, so this equals the padded PyTorch call up to rounding (measured:
+  3×10⁻⁶). With text only, Qwen3-VL's interleaved multimodal RoPE is exactly 1-D RoPE, so `mlx-lm`'s plain `qwen3`
+  model runs it; the vision tower is not loaded.
+- The video decoder decodes overlapping chunks of latent frames instead of the whole clip at once (see
+  [Video decoding](#video-decoding)); the audio decoder runs in float32 as in PyTorch.
+- The prompt rewriter is a 4-bit MLX build of the same model with greedy decoding; its wording can differ from CUDA.
 
 ## Setup
 
@@ -37,6 +49,59 @@ Use a separate environment: the main requirements target CUDA.
 python -m venv .venv-mlx
 .venv-mlx/bin/pip install -r requirements-mlx.txt
 ```
+
+## Generate a clip (end to end)
+
+```bash
+# Once: download the text encoder, VAEs and rewriter, and convert the VAEs and the few-step DiT (8-bit).
+python tools/mlx/fetch_phase2_weights.py                    # add --bits 8 4 for the 4-bit model too
+
+# Few-step model, 4 steps, 5 s at 1344×768, prompt rewritten by Qwen3-4B (4-bit) first:
+python inference_video_scripts/inference_sana_video25_mlx.py --fewstep --steps 4 \
+    --prompt "A street drummer plays a fast rhythm on plastic buckets at a busy crossing"
+
+# Structured prompts as given (no rewriter), 8-bit weights, latents saved for analysis:
+python inference_video_scripts/inference_sana_video25_mlx.py --fewstep --steps 4 --bits 8 --prompt_mode fast \
+    --txt_file asset/samples/sana_video25_demo.txt --save_latents
+
+# 32 GB Mac (experimental): 4-bit weights under a 21 GB memory limit
+python inference_video_scripts/inference_sana_video25_mlx.py --fewstep --steps 4 --bits 4 --memory_limit_gb 21 ...
+```
+
+The options mirror `inference_sana_video25.py` (`--fewstep`, `--steps`, `--duration`, `--prompt_mode`, `--rewriter`,
+`--height`, `--width`, `--seed`, `--work_dir`), plus `--bits {16,8,4}` (16 = bf16 straight from the PyTorch checkpoint),
+`--vae_chunk/--vae_context/--vae_blend`, `--memory_limit_gb`, `--save_latents` and `--no_audio` (below). Each clip
+produces `NNNN_seedS.mp4`, the prompt the model saw (`.txt`) and a JSON sidecar with the settings, per-stage time and
+peak memory, and versions. The MP4 carries an "AI-generated" comment in its metadata. Text features are cached in
+`~/.cache/sana_mlx/text/` (`--no_text_cache` turns that off), so a new seed for the same prompt skips the encoder.
+
+Stages run one after another, and each model is freed before the next loads: rewriter → text encoder → transformer
+→ audio decoder → video decoder → MP4. `sana_mlx.pipeline.Video25Pipeline` is the Python API; its stage functions
+and `components` factories are the shape the Swift port follows.
+
+**Seeds do not reproduce CUDA outputs.** Noise comes from `mx.random`, so the same seed gives the same clip on MLX but
+a different one from the PyTorch script. The rewriter's wording also differs (4-bit weights).
+
+### H3-free mode (video only)
+
+`--no_audio` (alias `--h3_free`) uses only weights outside the MiniMax H3 licence: the Apache-2.0 **base** model (30
+steps with guidance; `--fewstep` is refused because the few-step model is distilled from MiniMax-H3), no audio
+decoder, and a video-only MP4. The base model's audio stream is still denoised (it is part of the joint model) but
+never decoded. The LTX-2 licence still applies to the video decoder. Get the base model with
+`python tools/mlx/fetch_phase2_weights.py --base --no_fewstep` (34 GB download plus 18 GB converted).
+
+### Video decoding
+
+The LTX-2.3 decoder is non-causal: every 3-D convolution replicates the first and last frame in time. Decoding a 5 s
+clip in one call (what the CUDA script does) needs 26.5 GB in MLX. `VideoDecoder.decode_iter` instead decodes chunks of
+`--vae_chunk` latent frames (default 4), each with `--vae_context` extra latent frames on both sides (default 2) whose
+output is dropped, and cross-fades `--vae_blend` pixel frames (default 8) at each join. Memory then no longer depends
+on the clip length. The receptive field of the decoder is about 13 latent frames, so chunked output is close to, not
+identical with, the one-call decode; see the measurements below. Inside each convolution the time axis is also
+processed in slices (exact) to bound MLX's temporary buffers.
+
+The decoder has no watermark or provenance feature. LTX-2's optional VideoSeal/AudioSeal marking lives in Lightricks'
+`ltx-pipelines`, which neither the PyTorch nor the MLX SANA pipeline uses; nothing is added or removed.
 
 ## Convert a checkpoint
 
@@ -149,6 +214,23 @@ python tools/mlx/export_parity_fixtures.py
 
 `tools/mlx/check_real_weights.py` repeats the comparison with a real checkpoint. Its PyTorch stage streams each
 large layer's weights from disk, so the float32 reference needs only a few GB of memory.
+
+Phase 2 adds `tests/mlx_port/fixtures/phase2_tiny.safetensors` (tiny Qwen3-VL text model from `transformers`, tiny
+audio VAE from `diffusion/model/audio_vae`, tiny LTX-2 VAE from Diffusers; regenerate with
+`python tools/mlx/export_phase2_fixtures.py`) and tests for the hidden-state taps, prefix removal and truncation,
+weight-norm folding and the alias-free resampling, the video decoder (untiled, sliced convolutions, chunk
+bookkeeping), MP4 writing, a tiny end-to-end pipeline (including H3-free mode), and that neither `sana_mlx` nor the
+CLI imports `torch`. `test_prompt.py` checks that the prompt constants are identical to the PyTorch code's.
+
+Real-weight checks (need CPU PyTorch, transformers and diffusers; outputs are JSON reports):
+
+```bash
+python tools/mlx/check_text_encoder.py --report text_encoder_check.json   # vs HF transformers fp32
+python tools/mlx/check_audio_vae.py --report audio_vae_check.json         # vs the PyTorch MiniMax-H3 decoder
+python tools/mlx/check_video_vae.py parity --report video_vae_parity.json # vs Diffusers, untiled
+python tools/mlx/check_video_vae.py sweep --latents clip.latents.safetensors  # chunked vs one-call decode
+python tools/mlx/quality_compare.py --runs bf16=out/bits16 8bit=out/bits8 4bit=out/bits4 --reference bf16 --out_dir q
+```
 
 ## Licences
 

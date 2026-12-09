@@ -21,6 +21,7 @@ def assert_close(out, ref, rel=1e-4):
     scale = max(float(mx.abs(ref).max()), 1e-6)
     assert error / scale < rel, f"relative error {error / scale:.2e} >= {rel:.0e} (abs {error:.3e}, scale {scale:.3e})"
 
+
 PHASE2_FIXTURE = Path(__file__).parent / "fixtures" / "phase2_tiny.safetensors"
 
 

@@ -1,10 +1,15 @@
-# Apple-silicon (MLX) port of the SANA-Video 2.5 transformer: sana_mlx/, tools/mlx/, tests/mlx_port/.
+# Apple-silicon (MLX) port of SANA-Video 2.5: sana_mlx/, tools/mlx/, tests/mlx_port/,
+# inference_video_scripts/inference_sana_video25_mlx.py. Torch-free at run time.
 # Install into a separate environment (the main requirements target CUDA):
 #   python -m venv .venv-mlx && .venv-mlx/bin/pip install -r requirements-mlx.txt
-# Only for tools/mlx/export_parity_fixtures.py and check_real_weights.py --stage torch (PyTorch reference on CPU):
-#   pip install torch "timm==0.6.13" diffusers accelerate einops termcolor
+# Only for tools/mlx/export_*_fixtures.py and the tools/mlx/check_*.py PyTorch references (CPU):
+#   pip install torch "timm==0.6.13" "diffusers>=0.37" "transformers>=4.57" accelerate einops termcolor
+av
 huggingface_hub
 mlx>=0.32
+mlx-lm>=0.31,<0.33
 numpy
+pillow
 pytest
 safetensors
+transformers

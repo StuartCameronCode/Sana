@@ -47,10 +47,10 @@ def main():
     parser.add_argument("--no_rewriter", action="store_true")
     args = parser.parse_args()
 
-    from huggingface_hub import snapshot_download
-
     from convert_audio_vae import convert as convert_audio
     from convert_video_vae import convert as convert_video
+    from huggingface_hub import snapshot_download
+
     from sana_mlx.pipeline import CHECKPOINTS, MODELS_ROOT
     from sana_mlx.prompt import MLX_REWRITERS
     from sana_mlx.weights import convert_checkpoint

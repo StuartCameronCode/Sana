@@ -28,6 +28,7 @@ generated clips in the US, EU, UK or South Korea, and do not use them to train o
 """
 
 import argparse
+import functools
 import os
 import sys
 from pathlib import Path
@@ -116,7 +117,8 @@ def main(argv=None):
         f"{cfg.duration} s: transformer ~{guess['transformer_minutes']} min per clip on an M4 Pro, "
         f"~{guess['transformer_peak_gb']} GB peak"
     )
-    paths = Video25Pipeline(cfg)(prompts, os.path.expanduser(args.work_dir))
+    log = functools.partial(print, flush=True)
+    paths = Video25Pipeline(cfg, log=log)(prompts, os.path.expanduser(args.work_dir))
     print("\n".join(paths))
 
 

@@ -86,7 +86,6 @@ _EXAMPLE_ASSISTANT = (
 )
 
 
-
 class PromptRewriter:
     """Rewrite short user prompts into the structured audio-video prompt format with a Qwen LLM (mlx-lm)."""
 

@@ -27,7 +27,7 @@ import os
 import platform
 import time
 from contextlib import contextmanager
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Callable, Dict, List, Optional, Tuple
 
 import mlx.core as mx
@@ -295,7 +295,10 @@ class Video25Pipeline:
                 with open(f"{name}.txt", "w") as f:
                     f.write(clip.model_prompt + "\n")
                 if cfg.save_latents:
-                    mx.save_safetensors(f"{name}.latents.safetensors", {"video": clip.video, "audio": clip.audio})
+                    arrays = {"video": clip.video, "audio": clip.audio}
+                    if clip.waveform is not None:
+                        arrays["waveform"] = mx.array(clip.waveform)
+                    mx.save_safetensors(f"{name}.latents.safetensors", arrays)
                 paths.append(name)
             del decoder
         for name, clip in zip(paths, clips):
