@@ -135,7 +135,7 @@ public final class QueueRunner {
     }
 
     /// The stages shown in the stepper (rewrite and audio are listed even when skipped).
-    public static func stages(for r: GenerationRequest) -> [Stage] {
+    nonisolated public static func stages(for r: GenerationRequest) -> [Stage] {
         [.rewrite, .textEncoder, .transformer, .audioVAE, .videoVAE]
     }
 
@@ -247,7 +247,7 @@ public final class QueueRunner {
         }
     }
 
-    public static func stageTitle(_ s: Stage) -> String {
+    nonisolated public static func stageTitle(_ s: Stage) -> String {
         switch s {
         case .rewrite: return "Rewrite"
         case .textEncoder: return "Text features"

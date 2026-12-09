@@ -1,0 +1,110 @@
+# XcodeGen spec for Reel Studio (working title). Generate with scripts/gen-project.sh; the .xcodeproj is not committed.
+name: ReelStudio
+options:
+  bundleIdPrefix: local.video25mac
+  deploymentTarget:
+    macOS: "15.0"
+  createIntermediateGroups: true
+  developmentLanguage: en
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    SWIFT_STRICT_CONCURRENCY: complete
+    MACOSX_DEPLOYMENT_TARGET: "15.0"
+    MARKETING_VERSION: "0.4.0"
+    CURRENT_PROJECT_VERSION: "1"
+    # Same value in the app and its helper; scripts pass a fresh one per build so a stale helper is detected.
+    REEL_STUDIO_BUILD_ID: dev
+    CODE_SIGN_IDENTITY: "-"
+    CODE_SIGN_STYLE: Manual
+    DEVELOPMENT_TEAM: ""
+    ENABLE_HARDENED_RUNTIME: NO
+    ENABLE_APP_SANDBOX: NO
+    ENABLE_USER_SCRIPT_SANDBOXING: NO
+    DEAD_CODE_STRIPPING: YES
+packages:
+  ReelStudioKit:
+    path: Packages/ReelStudioKit
+targets:
+  ReelStudio:
+    type: application
+    platform: macOS
+    sources:
+      - path: App/ReelStudio
+      - path: NOTICE
+        buildPhase: resources
+    info:
+      path: App/ReelStudio/Info.plist
+      properties:
+        CFBundleDisplayName: Reel Studio
+        CFBundleName: Reel Studio
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        LSApplicationCategoryType: public.app-category.video
+        LSMinimumSystemVersion: $(MACOSX_DEPLOYMENT_TARGET)
+        NSHumanReadableCopyright: "Reel Studio is a working title. Runs SANA-Video 2.5 locally; not affiliated with or endorsed by NVIDIA, MiniMax, Lightricks or Alibaba."
+        ReelStudioBuildID: $(REEL_STUDIO_BUILD_ID)
+        NSPrincipalClass: NSApplication
+    settings:
+      base:
+        PRODUCT_NAME: Reel Studio
+        PRODUCT_BUNDLE_IDENTIFIER: local.video25mac.ReelStudio
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ENABLE_PREVIEWS: YES
+        COMBINE_HIDPI_IMAGES: YES
+    dependencies:
+      - package: ReelStudioKit
+        product: ReelStudioCore
+      - package: ReelStudioKit
+        product: GenerationXPC
+      - target: GenerationService
+  GenerationService:
+    type: xpc-service
+    platform: macOS
+    sources:
+      - path: App/GenerationService
+    info:
+      path: App/GenerationService/Info.plist
+      properties:
+        CFBundleDisplayName: GenerationService
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        ReelStudioBuildID: $(REEL_STUDIO_BUILD_ID)
+        XPCService:
+          ServiceType: Application
+          RunLoopType: NSRunLoop
+          JoinExistingSession: true
+    settings:
+      base:
+        PRODUCT_NAME: GenerationService
+        PRODUCT_BUNDLE_IDENTIFIER: local.video25mac.ReelStudio.GenerationService
+    dependencies:
+      - package: ReelStudioKit
+        product: GenerationServer
+  ReelStudioHostedTests:
+    type: bundle.unit-test
+    platform: macOS
+    sources:
+      - path: Tests/ReelStudioHostedTests
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: local.video25mac.ReelStudioHostedTests
+        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/Reel Studio.app/Contents/MacOS/Reel Studio"
+        BUNDLE_LOADER: "$(TEST_HOST)"
+        GENERATE_INFOPLIST_FILE: YES
+    dependencies:
+      - target: ReelStudio
+schemes:
+  ReelStudio:
+    build:
+      targets:
+        ReelStudio: all
+        ReelStudioHostedTests: [test]
+    run:
+      config: Debug
+    test:
+      config: Debug
+      targets:
+        - ReelStudioHostedTests
+    archive:
+      config: Release
