@@ -16,6 +16,9 @@ for arg in "$@"; do
     *) echo "unknown option $arg" >&2; exit 2 ;;
   esac
 done
+if [[ $SKIP_BUILD -eq 1 && ${#BUILD_ARGS[@]} -gt 0 ]]; then
+  echo "--hardened needs a build: drop --skip-build, or run scripts/build-app.sh --hardened first" >&2; exit 2
+fi
 IDENTITY="${REEL_STUDIO_SIGN_IDENTITY:--}"
 app="$ROOT/bin/Reel Studio.app"
 readme="$ROOT/Packaging/dmg/Read Me First.txt"
