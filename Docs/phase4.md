@@ -15,6 +15,8 @@ scripts/test-app.sh                  # hosted tests: the app + its embedded help
 scripts/build-app.sh                 # Release → bin/Reel Studio.app, ad-hoc signed, codesign --verify, no-weights check
 scripts/build-app.sh --debug         # Debug build
 REEL_STUDIO_SIGN_IDENTITY="Developer ID Application: …" scripts/build-app.sh [--hardened]
+scripts/build-dmg.sh                 # build-app.sh, then dist/Reel-Studio-<ver>-<sha>-arm64.dmg (+ .sha256), mounted and checked
+scripts/build-dmg.sh --skip-build    # package the existing bin/Reel Studio.app
 open "bin/Reel Studio.app"
 scripts/gen-project.sh && open ReelStudio.xcodeproj    # to work in Xcode
 scripts/screenshot-tour.sh <folder>  # screenshots of every screen with demo data (sandboxed, see below)
@@ -24,6 +26,13 @@ scripts/acceptance.sh <folder>       # real-weight acceptance scenarios through 
 - **Signing.** The default is ad hoc (`-`). Set `REEL_STUDIO_SIGN_IDENTITY` to sign with a Developer ID; the
   identity is never written into the repository. The helper is signed first, then the app. The hardened runtime
   is off unless you pass `--hardened`. There's no notarisation and no sandbox (internal use).
+- **Sharing a build.** `scripts/build-dmg.sh` makes a compressed disk image with the app, an `Applications`
+  shortcut to drag it onto, and `Read Me First.txt` (from `Packaging/dmg/`). The name carries the version,
+  commit (`-dirty` when the tree has uncommitted changes) and `arm64` (Apple silicon only). It mounts the image
+  and checks the app's signature and build ID, and writes a `.sha256` next to it (`shasum -c` checks it). The
+  build is ad hoc and not notarised, so recipients get a Gatekeeper warning the first time; the read-me
+  explains Privacy & Security › Open Anyway or `xattr -dr com.apple.quarantine`. With
+  `REEL_STUDIO_SIGN_IDENTITY` set, the image is signed with that identity too. `dist/` is not committed.
 - **Build ID.** `scripts/build-app.sh` stamps one `REEL_STUDIO_BUILD_ID` into the app and the helper. If the app
   meets a helper from another build in `hello`, it restarts that helper.
 - **No weights.** `build-app.sh` fails if the bundle contains `*.safetensors`, `*.gguf` or `*.npz` files, or any

@@ -1,0 +1,62 @@
+Reel Studio (working title)
+===========================
+
+An internal experiment that runs the SANA-Video 2.5 model (text to video with stereo sound) locally on your
+Mac. Please don't share this build outside the team. Not affiliated with or endorsed by NVIDIA, MiniMax,
+Lightricks or Alibaba (Qwen).
+
+
+What you need
+-------------
+- A Mac with Apple silicon (M1 or later) and macOS 15 or later.
+- At least 32 GB of memory (48 GB or more recommended; 32 GB Macs get an experimental 4-bit mode with shorter
+  clips).
+- Tens of GB of free disk space for the models, which are downloaded separately (see below).
+
+
+Install
+-------
+1. Drag "Reel Studio" onto the "Applications" folder in this window.
+2. Eject the "Reel Studio" disk image.
+
+To update, quit Reel Studio and drag the new version over the old one.
+
+
+First launch: the "Apple could not verify" warning
+---------------------------------------------------
+This build isn't notarised by Apple, so macOS blocks it the first time you open it. That's expected.
+
+1. Open Reel Studio from Applications. When macOS says it can't verify the app, click "Done" (not
+   "Move to Bin").
+2. Open System Settings > Privacy & Security and scroll down to "Reel Studio" was blocked…
+3. Click "Open Anyway", confirm with your password or Touch ID, then click "Open Anyway" again.
+
+On macOS 15 and later, Control-click > Open no longer skips this step.
+
+Or, in Terminal, once:
+
+    xattr -dr com.apple.quarantine "/Applications/Reel Studio.app"
+
+
+Models
+------
+Model weights aren't included. On first run the app shows your Mac's tier, the models it needs and a licence
+notice you must acknowledge. Download and convert the models in Settings > Models.
+
+If a download asks for a Hugging Face token, run this in Terminal and sign in:
+
+    hf auth login
+
+(The app reads the saved token from ~/.cache/huggingface/token. Apps opened from the Finder don't see an
+HF_TOKEN environment variable.)
+
+
+Licences
+--------
+The weights keep their own licences; the app shows them under Settings > Licences.
+- SANA-Video 2.5 few-step model and the MiniMax H3 audio VAE: MiniMax H3 Community Licence. Not licensed in or
+  into the US, EU, UK or South Korea, including showing or sharing clips there; outputs must not be used to
+  train other models.
+- LTX-2.3 video VAE: LTX-2 Community Licence (non-commercial research use).
+- SANA-Video 2.5 base model, text encoder and the Qwen3 prompt rewriter: Apache-2.0.
+Converted or quantised weights count as derivatives: keep them on your own Mac.

@@ -16,3 +16,4 @@ __pycache__/
 /bin/
 *.profraw
 ReelStudio.xcodeproj/
+/dist/
