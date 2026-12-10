@@ -11,6 +11,7 @@ project ("SANA-Video 2.5 on macOS/MLX: feasibility, app design, and MLX transfor
 scripts/test.sh          # tests on tiny fixtures (xcodebuild; SwiftPM can't build MLX's Metal shaders)
 scripts/test-app.sh      # the app with its embedded XPC helper (demo backend)
 scripts/build-app.sh     # bin/Reel Studio.app (ad hoc; REEL_STUDIO_SIGN_IDENTITY for a Developer ID)
+scripts/build-dmg.sh     # dist/Reel-Studio-<ver>-<sha>-arm64.dmg to share with the team (not notarised)
 scripts/build-cli.sh     # bin/video25-cli
 bin/video25-cli --help
 ```
