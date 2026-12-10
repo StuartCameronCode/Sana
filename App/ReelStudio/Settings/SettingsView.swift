@@ -419,6 +419,7 @@ struct AdvancedPane: View {
             }
             Section("Helper") {
                 Button("Restart generator helper") { model.restartHelper() }
+                    .disabled(model.runner.isBusy)
                 #if DEBUG
                 Toggle("Use demo backend (synthetic clips)", isOn: Binding(get: { model.prefs.backend == .demo }, set: { model.prefs.backend = $0 ? .demo : .real }))
                 Button("Crash helper (test)") { model.client.crashForTesting("abort") }

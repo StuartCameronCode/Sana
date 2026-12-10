@@ -93,6 +93,8 @@ final class AppModel {
     @ObservationIgnored var openWindowAction: ((String) -> Void)?
     @ObservationIgnored var draftSave: Task<Void, Never>?
     @ObservationIgnored var toastTask: Task<Void, Never>?
+    /// Set by the first `start()`; later windows (Cmd-N, menu bar) must not mark the running job interrupted.
+    @ObservationIgnored var started = false
 
     init() {
         var prefs = AppPreferences.load()
@@ -123,7 +125,8 @@ final class AppModel {
 
     /// Called once when the first window appears.
     func start() {
-        guard !Self.isTesting else { return }
+        guard !Self.isTesting, !started else { return }
+        started = true
         queue.markInterruptedAtLaunch()
         refreshModels()
         importClips()
@@ -322,6 +325,7 @@ final class AppModel {
         } else if drafts.idea.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             return "Describe the clip first."
         }
+        if case .running = rewrite { return "Waiting for the rewrite preview…" }
         if let n = tokens(meterPrompt), n > 1024 { return "The prompt is \(n) tokens; the model reads at most 1,024." }
         return gate.blockingReason(gate.normalized(drafts.settings))
     }
@@ -362,12 +366,16 @@ final class AppModel {
         guard !idea.isEmpty, !runner.isBusy else { return }
         if case .running = rewrite { return }
         rewrite = .running(started: Date())
+        let original = drafts.idea
         let request = RewriteRequest(prompt: idea, duration: Double(drafts.settings.length), storeRoot: prefs.storeRoot, backend: prefs.backend)
         Task {
             do {
                 let result = try await client.rewrite(request)
-                drafts.rewrittenPreview = result.modelPrompt
-                drafts.rewrittenFor = drafts.idea
+                // Attach the preview only to the idea it was made from (the user may have edited it meanwhile).
+                if drafts.idea == original {
+                    drafts.rewrittenPreview = result.modelPrompt
+                    drafts.rewrittenFor = original
+                }
                 rewrite = .idle
             } catch {
                 rewrite = .failed((error as? LocalizedError)?.errorDescription ?? error.localizedDescription)
@@ -465,6 +473,8 @@ final class AppModel {
     }
 
     func restartHelper() {
+        // Restarting drops the connection without an interruption event, so the runner would wait forever.
+        guard !runner.isBusy else { return show("Pause or cancel the running job before restarting the helper.") }
         client.restart()
         show("The generator helper will restart with the next job.")
     }

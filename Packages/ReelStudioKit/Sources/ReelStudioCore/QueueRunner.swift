@@ -121,6 +121,7 @@ public final class QueueRunner {
             if r.noAudio { state.stageStatus[.audioVAE] = .skipped("video only") }
         }
         queue.update(job.id) { $0.state = .running }
+        lastSeq[job.id] = nil
         running = state
         Task { [weak self] in
             guard let self else { return }
@@ -178,6 +179,8 @@ public final class QueueRunner {
             }
             starting = false
             running = nil
+            // A resumed run of this job starts on a fresh helper whose sequence numbers start again at 1.
+            lastSeq[state.jobID] = nil
             queue.update(state.jobID) { $0.state = .interrupted(reason: reason, checkpoint: $0.lastCheckpoint) }
             if let job = queue.job(state.jobID) { onJobEnded?(job) }
             let delay = restartDelay

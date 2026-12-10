@@ -224,7 +224,8 @@ final class FakeClient: GenerationClientProtocol, @unchecked Sendable {
         guard case .generate(let r) = job.kind else { throw ServiceError("only generation") }
         let control = GenerationControl()
         let seq = SeqCounter()
-        let crash = lock.withLock { crashOnStep }
+        // Crash once: the runner restarts the next job sooner than a test could clear the setting.
+        let crash = lock.withLock { () -> Int? in defer { crashOnStep = nil }; return crashOnStep }
         let continuation = self.continuation
         let backend = self.backend
         let task = Task.detached {
@@ -351,6 +352,8 @@ func waitUntil(_ seconds: Double = 20, _ condition: () -> Bool) async -> Bool {
         #expect(reason.contains("GB"))
         #expect(checkpoint?.step == 3)
         #expect(q.job(a.id)!.interruptions == 1)
+        // The resumed run's events (numbered from 1 again by the new helper) must not be dropped as replays.
+        #expect(runner.lastSeq[a.id] == nil)
         #expect(await waitUntil { q.job(b.id)!.state.isFinished })
         #expect(ended.first == a.id)
         // Resuming continues from the saved step.

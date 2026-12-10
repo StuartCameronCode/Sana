@@ -91,18 +91,22 @@ public enum Checkpoint {
             && FileManager.default.fileExists(atPath: directory.appendingPathComponent(latentsName).path)
     }
 
-    /// Writes latents and manifest atomically (temporary files, then rename; the manifest last).
+    /// Writes latents and manifest (temporary file, then rename; the manifest last). The old manifest is removed
+    /// before the latents are replaced, so a crash in between leaves no checkpoint rather than a manifest whose
+    /// step does not match the latents.
     public static func save(video: MLXArray, audio: MLXArray, manifest: CheckpointManifest, to directory: URL) throws {
         let fm = FileManager.default
         try fm.createDirectory(at: directory, withIntermediateDirectories: true)
         let latents = directory.appendingPathComponent(latentsName)
+        let manifestURL = directory.appendingPathComponent(manifestName)
         let tmp = directory.appendingPathComponent(".checkpoint.tmp.safetensors")
         try? fm.removeItem(at: tmp)
         try SafetensorsIO.save(["video": video, "audio": audio], to: tmp)
+        if fm.fileExists(atPath: manifestURL.path) { try fm.removeItem(at: manifestURL) }
         _ = try fm.replaceItemAt(latents, withItemAt: tmp)
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        try encoder.encode(manifest).write(to: directory.appendingPathComponent(manifestName), options: .atomic)
+        try encoder.encode(manifest).write(to: manifestURL, options: .atomic)
     }
 
     public static func loadManifest(from directory: URL) throws -> CheckpointManifest {
