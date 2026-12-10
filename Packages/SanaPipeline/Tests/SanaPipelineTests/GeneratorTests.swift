@@ -173,9 +173,20 @@ func maxAbs(_ x: MLXArray) -> Float { abs(x).max().item(Float.self) }
         let counter = Counter()
         let g = Generator(components: tinyComponents(counter), textCache: cache)
         let r = tinyRequest(tempDir())
-        _ = try await g.run(r) { _ in }
-        _ = try await g.run(r) { _ in }
+        let first = EventBox()
+        _ = try await g.run(r) { first.add($0) }
+        let second = EventBox()
+        _ = try await g.run(r) { second.add($0) }
         #expect(counter.text == 1)  // the second run never loads the text encoder
+        #expect(!first.events.contains(.cacheHit(.textEncoder)))
+        #expect(second.events.contains(.cacheHit(.textEncoder)))
         try? FileManager.default.removeItem(at: cache.root)
     }
+}
+
+final class EventBox: @unchecked Sendable {
+    let lock = NSLock()
+    private var list: [GenerationEvent] = []
+    func add(_ e: GenerationEvent) { lock.withLock { list.append(e) } }
+    var events: [GenerationEvent] { lock.withLock { list } }
 }

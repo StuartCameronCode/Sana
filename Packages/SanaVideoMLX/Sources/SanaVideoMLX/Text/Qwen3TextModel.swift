@@ -192,7 +192,7 @@ public final class TextFeatureExtractor {
         prefixLength = try tokenizer.encode(Self.templatePrefix).count
     }
 
-    static var templatePrefix: String {
+    public static var templatePrefix: String {
         String(PromptConstants.template[..<PromptConstants.template.range(of: "{}")!.lowerBound])
     }
 

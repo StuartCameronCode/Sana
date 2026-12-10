@@ -95,4 +95,86 @@ let samplerTolerance: Float = 2e-4
         }
         await #expect(throws: CancellationError.self) { _ = try await task.value }
     }
+
+    // MARK: Resume and step hook (Phase 4: pause after step, crash recovery, latent preview)
+
+    struct Snapshot { var video: MLXArray; var audio: MLXArray; var x0: MLXArray }
+
+    func fewstepRun(steps: Int, start: Int = 0, from: (MLXArray, MLXArray)? = nil, hook: SamplerStepHook? = nil) throws -> (MLXArray, MLXArray) {
+        let i = TinyModels.inputs
+        let (v, a) = from ?? initialNoise(videoShape: [1, 8, 3, 4, 6], audioShape: [1, 12, 64], seed: 7)
+        return try sampleAVFewStep(
+            model: TinyModels.models["fewstep"]!, video: v, audio: a, text: i["text"]!, textMask: i["text_mask"]!,
+            fps: 24, cfg: FewStepSamplerConfig(steps: steps), seed: 7, startStep: start, onStep: hook)
+    }
+
+    func baseRun(steps: Int, start: Int = 0, from: (MLXArray, MLXArray)? = nil, hook: SamplerStepHook? = nil) throws -> (MLXArray, MLXArray) {
+        let i = TinyModels.inputs
+        let (v, a) = from ?? initialNoise(videoShape: [1, 8, 3, 4, 6], audioShape: [1, 12, 64], seed: 7)
+        return try sampleAV(
+            model: TinyModels.models["base"]!, video: v, audio: a, text: i["text"]!, textMask: i["text_mask"]!,
+            nullText: zeros(like: i["text"]!), nullMask: zeros(like: i["text_mask"]!), fps: 24,
+            cfg: AVSamplerConfig(steps: steps), seed: 7, startStep: start, onStep: hook)
+    }
+
+    @Test(arguments: [4, 8]) func fewstepResumeIsBitIdentical(steps: Int) throws {
+        var states: [Int: Snapshot] = [:]
+        let full = try fewstepRun(steps: steps) { step, total, x0, v, a in
+            #expect(total == steps)
+            states[step] = Snapshot(video: v, audio: a, x0: x0)
+        }
+        #expect(states.keys.sorted() == Array(1 ... steps))
+        // The last step does not re-noise: its x0 is the output.
+        #expect(arrayEqual(states[steps]!.x0, full.0).item(Bool.self))
+        for k in 1 ..< steps {
+            let resumed = try fewstepRun(steps: steps, start: k, from: (states[k]!.video, states[k]!.audio))
+            #expect(arrayEqual(resumed.0, full.0).item(Bool.self), "video differs when resuming at \(k)")
+            #expect(arrayEqual(resumed.1, full.1).item(Bool.self), "audio differs when resuming at \(k)")
+        }
+        // Resuming at the end returns the state unchanged.
+        let end = try fewstepRun(steps: steps, start: steps, from: (states[steps]!.video, states[steps]!.audio))
+        #expect(arrayEqual(end.0, full.0).item(Bool.self))
+        // A hook does not change the result.
+        let plain = try fewstepRun(steps: steps)
+        #expect(arrayEqual(plain.0, full.0).item(Bool.self))
+    }
+
+    @Test func baseResumeIsBitIdentical() throws {
+        let steps = 4
+        var states: [Int: Snapshot] = [:]
+        let full = try baseRun(steps: steps) { step, _, x0, v, a in states[step] = Snapshot(video: v, audio: a, x0: x0) }
+        #expect(states.count == steps)
+        for k in 1 ..< steps {
+            let resumed = try baseRun(steps: steps, start: k, from: (states[k]!.video, states[k]!.audio))
+            #expect(arrayEqual(resumed.0, full.0).item(Bool.self), "video differs when resuming at \(k)")
+            #expect(arrayEqual(resumed.1, full.1).item(Bool.self), "audio differs when resuming at \(k)")
+        }
+        let plain = try baseRun(steps: steps)
+        #expect(arrayEqual(plain.0, full.0).item(Bool.self))
+    }
+
+    @Test func noiseSkipMatchesDraws() {
+        var a = NoiseStream(seed: 3)
+        var b = NoiseStream(seed: 3)
+        _ = a.normal([2]); _ = a.normal([3, 3])
+        b.skip(draws: 2)
+        #expect(arrayEqual(a.normal([4]), b.normal([4])).item(Bool.self))
+        #expect(fewstepNoiseDraws(FewStepSamplerConfig(steps: 4), steps: 4) == 6)
+        #expect(fewstepNoiseDraws(FewStepSamplerConfig(steps: 4), steps: 2) == 4)
+        // The base grid ends at sigma 0: the last step draws nothing.
+        #expect(baseNoiseDraws(AVSamplerConfig(steps: 3), steps: 3) == 4)
+    }
+
+    struct Stop: Error {}
+
+    @Test func throwingHookStopsSampling() throws {
+        var seen: [Int] = []
+        #expect(throws: Stop.self) {
+            _ = try fewstepRun(steps: 4) { step, _, _, _, _ in
+                seen.append(step)
+                if step == 2 { throw Stop() }
+            }
+        }
+        #expect(seen == [1, 2])
+    }
 }

@@ -158,6 +158,8 @@ struct Generate: AsyncParsableCommand {
                 case .stageFinished(let s, let r):
                     print(String(format: "[%@] %.1f s, peak %.2f GB", s.rawValue, r.seconds, r.peakGB))
                 case .clipSaved(let c): print("Saved \(c.video.path)")
+                case .cacheHit(let s): print("[\(s.rawValue)] cached")
+                case .preview, .checkpoint, .paused, .resumed, .memory: break
                 case .finished(let clips):
                     print(String(format: "Done: %d clip(s) in %.1f s.", clips.count, Date().timeIntervalSince(start)))
                 }
