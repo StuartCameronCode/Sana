@@ -267,6 +267,7 @@ public final class Generator: @unchecked Sendable {
             if let hit = cache?.get(encoderID: components.textEncoderID, maxLength: r.textMaxLength, prompt: p) { found[p] = hit }
         }
         var tokenCounts: [String: Int] = [:]
+        if prompts.allSatisfy({ found[$0] != nil }) { emit(.cacheHit(.textEncoder)) }
         try await stage(.textEncoder) {
             var encoder: TextEncoding?
             for p in prompts where found[p] == nil {

@@ -183,19 +183,19 @@ struct ResultView: View {
         let gate = model.gate
         let quality = gate.mode(.quality30, clip.request.map(model.settings(from:)) ?? GenerationSettings())
         return HStack {
-            Button { model.variations(of: clip) } label: { Label("Make 4 variations", systemImage: "square.grid.2x2") }
+            Button { model.variations(of: clip) } label: { Label("4 variations", systemImage: "square.grid.2x2") }
                 .help("New seeds, same prompt (text features are reused; no rewrite)")
-            Button { model.rerunQuality(clip) } label: { Label("Re-run in Quality · 30 steps", systemImage: "wand.and.stars") }
+            Button { model.rerunQuality(clip) } label: { Label("Quality re-run", systemImage: "wand.and.stars") }
                 .disabled(!quality.enabled || clip.variant == "base")
-                .help(quality.reason ?? "")
-            Button { model.editAndRegenerate(clip) } label: { Label("Edit prompt and regenerate", systemImage: "pencil") }
+                .help(quality.reason ?? "Re-run in Quality · 30 steps (base model)")
+            Button { model.editAndRegenerate(clip) } label: { Label("Edit and regenerate", systemImage: "pencil") }
             Spacer()
-            Button { model.reveal(clip.videoURL) } label: { Label("Show in Finder", systemImage: "folder") }
+            Button { model.reveal(clip.videoURL) } label: { Label("Finder", systemImage: "folder") }.help("Show in Finder")
             Menu {
                 ForEach(model.library.collections) { c in Button(c.name) { model.library.add(clip, to: c) } }
                 Divider()
                 Button("New collection…") { model.library.add(clip, to: model.library.addCollection("New collection")) }
-            } label: { Label("Add to collection", systemImage: "folder.badge.plus") }
+            } label: { Label("Collection", systemImage: "folder.badge.plus") }
                 .fixedSize()
             Button(role: .destructive) { confirmDelete = true } label: { Label("Delete", systemImage: "trash") }
         }

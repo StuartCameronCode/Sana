@@ -25,6 +25,8 @@ public struct RunningState: Sendable, Equatable {
     public var resumedAtStep: Int?
     public var convertMessage: String?
     public var convertFraction: Double?
+    /// Stages served from a cache (shown as "cached").
+    public var cached: Set<Stage> = []
 
     public static func == (a: RunningState, b: RunningState) -> Bool {
         a.jobID == b.jobID && a.stageStatus == b.stageStatus && a.currentStage == b.currentStage
@@ -224,6 +226,8 @@ public final class QueueRunner {
             case .clipSaved(let clip):
                 state.savedClip = clip
                 if let job = queue.job(e.jobID) { onClipSaved?(job, clip) }
+            case .cacheHit(let s):
+                state.cached.insert(s)
             case .estimate, .finished, .paused:
                 break
             }

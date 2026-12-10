@@ -6,13 +6,16 @@ import SanaPipeline
 import SwiftUI
 
 struct SettingsView: View {
+    @Environment(AppModel.self) var model
+
     var body: some View {
-        TabView {
-            GeneralPane().tabItem { Label("General", systemImage: "gearshape") }
-            ModelsPane().tabItem { Label("Models", systemImage: "cpu") }
-            OutputPane().tabItem { Label("Output", systemImage: "film") }
-            LicencesPane().tabItem { Label("Licences", systemImage: "doc.text") }
-            AdvancedPane().tabItem { Label("Advanced", systemImage: "slider.horizontal.3") }
+        @Bindable var model = model
+        TabView(selection: $model.settingsTab) {
+            GeneralPane().tabItem { Label("General", systemImage: "gearshape") }.tag("general")
+            ModelsPane().tabItem { Label("Models", systemImage: "cpu") }.tag("models")
+            OutputPane().tabItem { Label("Output", systemImage: "film") }.tag("output")
+            LicencesPane().tabItem { Label("Licences", systemImage: "doc.text") }.tag("licences")
+            AdvancedPane().tabItem { Label("Advanced", systemImage: "slider.horizontal.3") }.tag("advanced")
         }
         .frame(width: 860, height: 640)
     }
@@ -38,9 +41,9 @@ struct GeneralPane: View {
 
 struct ModelsPane: View {
     @Environment(AppModel.self) var model
-    @State var licenceSheet: LicenceID?
 
     var body: some View {
+        @Bindable var model = model
         let gate = model.gate
         let tier = gate.tier
         ScrollView {
@@ -56,7 +59,7 @@ struct ModelsPane: View {
                     }
                     TierTable(current: tier.id)
                 }
-                ComponentTable(licenceSheet: $licenceSheet)
+                ComponentTable(licenceSheet: $model.settingsLicence)
                 HStack {
                     Text(String(format: "%.1f GB used in %@ · %.0f GB free", Double(model.componentStatus.reduce(0) { $0 + $1.bytes }) / 1e9,
                                 model.prefs.storeRoot.path, ModelStore.freeDiskGB(at: model.prefs.storeRoot)))
@@ -72,7 +75,7 @@ struct ModelsPane: View {
             }
             .padding(20)
         }
-        .sheet(item: $licenceSheet) { LicenceSheet(licence: $0) }
+        .sheet(item: $model.settingsLicence) { LicenceSheet(licence: $0) }
         .onAppear { model.refreshModels() }
     }
 

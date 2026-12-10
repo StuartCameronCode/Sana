@@ -11,9 +11,18 @@ public struct AppPaths: Sendable {
     public init(support: URL) { self.support = support }
 
     public static var `default`: AppPaths {
-        AppPaths(support: FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        if let sandbox = AppPaths.sandbox { return AppPaths(support: sandbox.appendingPathComponent("Support")) }
+        return AppPaths(support: FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("Reel Studio"))
     }
+
+    /// `-ReelStudioSandbox <folder>` (launch argument): keep the queue, library, drafts, preferences and clips in
+    /// that folder instead of the user's (for demos, screenshots and tests).
+    public static var sandbox: URL? {
+        UserDefaults.standard.string(forKey: "ReelStudioSandbox").map { URL(fileURLWithPath: ($0 as NSString).expandingTildeInPath) }
+    }
+
+    public var preferencesFile: URL { support.appendingPathComponent("preferences.json") }
 
     public var queue: URL { support.appendingPathComponent("queue.json") }
     public var jobs: URL { support.appendingPathComponent("Jobs") }
@@ -44,13 +53,27 @@ public struct AppPreferences: Codable, Sendable, Equatable {
     static let key = "ReelStudioPreferences"
 
     public static func load(_ defaults: UserDefaults = .standard) -> AppPreferences {
-        var prefs = defaults.data(forKey: key).flatMap { try? JSONDecoder().decode(AppPreferences.self, from: $0) } ?? AppPreferences()
+        var prefs: AppPreferences
+        if let sandbox = AppPaths.sandbox, defaults === UserDefaults.standard {
+            prefs = (try? Data(contentsOf: AppPaths.default.preferencesFile)).flatMap { try? JSONDecoder().decode(AppPreferences.self, from: $0) }
+                ?? AppPreferences()
+            if prefs == AppPreferences() { prefs.outputFolder = sandbox.appendingPathComponent("Clips") }
+        } else {
+            prefs = defaults.data(forKey: key).flatMap { try? JSONDecoder().decode(AppPreferences.self, from: $0) } ?? AppPreferences()
+        }
         if defaults.bool(forKey: "ReelStudioDemoBackend") { prefs.backend = .demo }  // -ReelStudioDemoBackend YES
         return prefs
     }
 
     public func save(_ defaults: UserDefaults = .standard) {
-        if let data = try? JSONEncoder().encode(self) { defaults.set(data, forKey: Self.key) }
+        guard let data = try? JSONEncoder().encode(self) else { return }
+        if AppPaths.sandbox != nil, defaults === UserDefaults.standard {
+            let url = AppPaths.default.preferencesFile
+            try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try? data.write(to: url, options: .atomic)
+        } else {
+            defaults.set(data, forKey: Self.key)
+        }
     }
 }
 

@@ -32,7 +32,11 @@ struct ReelStudioApp: App {
         .windowResizability(.contentSize)
         .windowStyle(.hiddenTitleBar)
 
-        MenuBarExtra(isInserted: Binding(get: { model.prefs.showMenuBarExtra }, set: { model.prefs.showMenuBarExtra = $0 })) {
+        // Only write when the value changes: an observable write always invalidates, and SwiftUI sets this binding while
+        // it builds the scene list, which would loop.
+        MenuBarExtra(isInserted: Binding(get: { model.prefs.showMenuBarExtra }, set: { on in
+            if model.prefs.showMenuBarExtra != on { model.prefs.showMenuBarExtra = on }
+        })) {
             MenuBarContent()
                 .environment(model)
         } label: {

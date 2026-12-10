@@ -190,7 +190,8 @@ struct StageStepper: View {
             case .skipped(let why):
                 out.append(Step(title: title, detail: why, icon: "arrow.right", tint: .secondary, active: false))
             case .done(let seconds):
-                out.append(Step(title: title, detail: "done · \(Int(seconds.rounded())) s", icon: "checkmark", tint: .green, active: false))
+                let detail = state.cached.contains(stage) ? "cached · \(Int(seconds.rounded())) s" : "done · \(Int(seconds.rounded())) s"
+                out.append(Step(title: title, detail: detail, icon: "checkmark", tint: .green, active: false))
             case .running:
                 var detail = "running"
                 if let p = state.progress {
@@ -291,7 +292,7 @@ struct MemoryCard: View {
     var body: some View {
         Card("GPU memory") {
             if let m = state.memory {
-                Text(String(format: "%.1f GB of %.0f GB budget", m.activeGB, m.limitGB)).font(.title3.monospacedDigit())
+                Text(String(format: "%.1f GB of %.0f GB limit", m.activeGB, m.limitGB)).font(.title3.monospacedDigit())
                 ProgressView(value: min(1, m.activeGB / max(1, m.limitGB))).tint(m.activeGB / max(1, m.limitGB) > 0.9 ? .orange : .accentColor)
                 Text(String(format: "peak %.1f GB · cache %.1f GB", m.peakGB, m.cacheGB)).font(.caption).foregroundStyle(.secondary)
             } else {

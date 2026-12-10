@@ -7,6 +7,8 @@ import SwiftUI
 
 struct MainView: View {
     @Environment(AppModel.self) var model
+    @Environment(\.openSettings) var openSettings
+    @Environment(\.openWindow) var openWindow
 
     var body: some View {
         @Bindable var model = model
@@ -30,6 +32,11 @@ struct MainView: View {
         }
         .animation(.snappy, value: model.toast)
         .sheet(isPresented: $model.showFirstRun) { FirstRunView() }
+        .sheet(isPresented: $model.menuBarPreview) { MenuBarContent().padding(.top, 4) }
+        .onAppear {
+            model.openSettingsAction = { openSettings() }
+            model.openWindowAction = { openWindow(id: $0) }
+        }
         .sheet(item: Binding(get: { model.exportClip.flatMap { model.library.clip($0) } }, set: { model.exportClip = $0?.id })) { clip in
             ExportSheet(clip: clip)
         }

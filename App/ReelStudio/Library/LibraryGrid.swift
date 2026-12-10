@@ -135,15 +135,16 @@ struct ThumbnailView: View {
     @State var image: CGImage?
 
     var body: some View {
-        ZStack {
-            Rectangle().fill(.black.opacity(0.85))
-            if let image {
-                Image(decorative: image, scale: 1).resizable().aspectRatio(aspect, contentMode: .fill)
-            } else {
-                ProgressView().controlSize(.small)
+        Rectangle().fill(.black.opacity(0.85))
+            .overlay {
+                if let image {
+                    Image(decorative: image, scale: 1).resizable().scaledToFill()
+                } else {
+                    ProgressView().controlSize(.small)
+                }
             }
-        }
-        .task(id: url) { image = await Thumbnails.shared.image(for: url) }
+            .clipped()
+            .task(id: url) { image = await Thumbnails.shared.image(for: url) }
     }
 }
 

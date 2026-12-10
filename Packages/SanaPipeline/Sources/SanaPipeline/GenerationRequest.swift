@@ -151,4 +151,6 @@ public enum GenerationEvent: Codable, Sendable, Equatable {
     case resumed(step: Int)
     /// GPU memory in use (sent by hosts such as the XPC helper; the generator itself does not emit it).
     case memory(MemorySnapshot)
+    /// The stage's result came from a cache (text features of a prompt seen before).
+    case cacheHit(Stage)
 }

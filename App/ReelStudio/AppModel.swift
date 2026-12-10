@@ -84,6 +84,13 @@ final class AppModel {
     var toast: String?
     var showFirstRun = false
     var exportClip: UUID?
+    /// Settings window state (so the tour and buttons elsewhere can open a pane or a licence).
+    var settingsTab = "general"
+    var settingsLicence: LicenceID?
+    /// Shows the menu-bar extra's content in a sheet (screenshot tour only).
+    var menuBarPreview = false
+    @ObservationIgnored var openSettingsAction: (() -> Void)?
+    @ObservationIgnored var openWindowAction: ((String) -> Void)?
     @ObservationIgnored var draftSave: Task<Void, Never>?
     @ObservationIgnored var toastTask: Task<Void, Never>?
 
@@ -96,6 +103,7 @@ final class AppModel {
         if Self.isTesting { prefs.backend = .demo }
         self.prefs = prefs
         let paths = AppPaths.default
+        try? FileManager.default.createDirectory(at: paths.support, withIntermediateDirectories: true)
         queue = JobQueue(url: Self.isTesting ? FileManager.default.temporaryDirectory.appendingPathComponent("rs-test-queue.json") : paths.queue,
                          jobsFolder: paths.jobs)
         let container = (try? LibraryIndex.makeContainer(inMemory: Self.isTesting))
@@ -124,6 +132,11 @@ final class AppModel {
         loadTokenCounter()
         let ready = ModelCatalogue.required.allSatisfy { c in componentStatus.first { $0.component == c }.map(isReady) ?? false }
         showFirstRun = !(ready && prefs.acknowledgedTerritoryNotice)
+        if UserDefaults.standard.bool(forKey: "ReelStudioTour"), let sandbox = AppPaths.sandbox {
+            showFirstRun = false
+            Task { await runTour(dir: sandbox.appendingPathComponent("tour")) }
+            return
+        }
         if prefs.notifications {
             UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { _, _ in }
         }

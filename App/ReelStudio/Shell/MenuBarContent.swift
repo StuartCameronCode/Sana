@@ -49,7 +49,7 @@ struct MenuBarContent: View {
                 }
                 HStack {
                     Button(running.pauseRequested ? "Pausing…" : "Pause after step") { model.pauseCurrent() }
-                        .disabled(running.pauseRequested || job.generation == nil)
+                        .disabled(running.pauseRequested || job.generation == nil || running.currentStage != .transformer)
                     Button("Cancel", role: .destructive) { model.cancelCurrent() }
                 }
             } else {
